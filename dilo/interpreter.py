@@ -96,6 +96,9 @@ class Entorno:
     def es_constante(self, nombre: str) -> bool:
         if nombre in self.constantes:
             return True
+        # Una variable local con el mismo nombre oculta a la constante de afuera.
+        if nombre in self.valores:
+            return False
         if self.padre is not None:
             return self.padre.es_constante(nombre)
         return False
@@ -174,6 +177,20 @@ def _igual(izq, der) -> bool:
     if isinstance(izq, dict) and isinstance(der, dict):
         return izq.keys() == der.keys() and all(_igual(izq[k], der[k]) for k in izq)
     return izq == der
+
+
+def _como_entero(valor):
+    """El entero exacto que representa `valor`, o None si no es entero.
+
+    Acepta 4.0 (como los que produce «/») además de 4; rechaza 4.5 y booleanos.
+    """
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, float) and valor.is_integer():
+        return int(valor)
+    return None
 
 
 def _distancia_edicion(a: str, b: str) -> int:
@@ -293,23 +310,31 @@ class Interprete:
 
     def _ejecutar(self, nodo, entorno: Entorno):
         if isinstance(nodo, Asignacion):
-            if entorno.es_constante(nodo.nombre):
-                if not nodo.constante:
+            if nodo.declarar or nodo.constante:
+                # «sea» declara aquí; puede ocultar una constante de un ámbito
+                # exterior, pero no reemplazar una constante del mismo ámbito.
+                if nodo.nombre in entorno.constantes:
+                    if not nodo.constante:
+                        raise ErrorEjecucion(
+                            f"«{nodo.nombre}» es constante y no puede cambiar",
+                            nodo.linea,
+                        )
                     raise ErrorEjecucion(
-                        f"«{nodo.nombre}» es constante y no puede cambiar", nodo.linea
+                        f"«{nodo.nombre}» ya fue declarada como constante", nodo.linea
                     )
+                valor = self._evaluar(nodo.expresion, entorno)
+                entorno.asignar(nodo.nombre, valor)
+                if nodo.constante:
+                    entorno.marcar_constante(nodo.nombre)
+                return
+            if entorno.es_constante(nodo.nombre):
                 raise ErrorEjecucion(
-                    f"«{nodo.nombre}» ya fue declarada como constante", nodo.linea
+                    f"«{nodo.nombre}» es constante y no puede cambiar", nodo.linea
                 )
             valor = self._evaluar(nodo.expresion, entorno)
-            if nodo.declarar or nodo.constante:
-                entorno.asignar(nodo.nombre, valor)  # «sea»: declara aquí
-            else:
-                # «x = …»: cambia la variable donde exista; si no, la crea aquí.
-                destino = entorno.buscar(nodo.nombre) or entorno
-                destino.asignar(nodo.nombre, valor)
-            if nodo.constante:
-                entorno.marcar_constante(nodo.nombre)
+            # «x = …»: cambia la variable donde exista; si no, la crea aquí.
+            destino = entorno.buscar(nodo.nombre) or entorno
+            destino.asignar(nodo.nombre, valor)
             return
         if isinstance(nodo, AsignacionIndice):
             raiz = self._raiz_variable(nodo.objeto)
@@ -355,24 +380,35 @@ class Interprete:
                     f"no {tipo_de(iterable)}",
                     nodo.linea,
                 )
-            if entorno.es_constante(nodo.nombre):
-                raise ErrorEjecucion(
-                    f"«{nodo.nombre}» es constante y no puede cambiar", nodo.linea
-                )
-            for elemento in elementos:
-                entorno_iteration = Entorno(padre=entorno)
-                entorno_iteration.asignar(nodo.nombre, elemento)
-                try:
-                    for sentencia in nodo.cuerpo:
-                        self._ejecutar(sentencia, entorno_iteration)
-                except RomperBucle:
-                    break
-                except ContinuarBucle:
-                    continue
+            # El cuerpo comparte el entorno (como en «si»/«mientras»/«repetir»);
+            # la variable del bucle es temporal y se restaura al terminar.
+            # Puede ocultar una constante del mismo ámbito durante el bucle.
+            era_constante = nodo.nombre in entorno.constantes
+            if era_constante:
+                entorno.constantes.discard(nodo.nombre)
+            tenia_valor = nodo.nombre in entorno.valores
+            valor_previo = entorno.valores.get(nodo.nombre)
+            try:
+                for elemento in elementos:
+                    entorno.asignar(nodo.nombre, elemento)
+                    try:
+                        for sentencia in nodo.cuerpo:
+                            self._ejecutar(sentencia, entorno)
+                    except RomperBucle:
+                        break
+                    except ContinuarBucle:
+                        continue
+            finally:
+                if tenia_valor:
+                    entorno.asignar(nodo.nombre, valor_previo)
+                else:
+                    entorno.valores.pop(nodo.nombre, None)
+                if era_constante:
+                    entorno.marcar_constante(nodo.nombre)
             return
         if isinstance(nodo, Repetir):
-            veces = self._evaluar(nodo.veces, entorno)
-            if isinstance(veces, bool) or not isinstance(veces, int):
+            veces = _como_entero(self._evaluar(nodo.veces, entorno))
+            if veces is None:
                 raise ErrorTipo("«repetir» necesita un número de veces entero", nodo.linea)
             if veces < 0:
                 raise ErrorEjecucion(
@@ -392,7 +428,7 @@ class Interprete:
         if isinstance(nodo, Continuar):
             raise ContinuarBucle(nodo.linea)
         if isinstance(nodo, Funcion):
-            if entorno.es_constante(nodo.nombre):
+            if nodo.nombre in entorno.constantes:
                 raise ErrorEjecucion(
                     f"«{nodo.nombre}» es constante y no puede cambiar", nodo.linea
                 )
@@ -435,10 +471,8 @@ class Interprete:
             )
         entorno = Entorno(padre=funcion.entorno)
         for parametro, valor in zip(funcion.parametros, argumentos):
-            if funcion.entorno.es_constante(parametro):
-                raise ErrorEjecucion(
-                    f"«{parametro}» es constante y no puede cambiar", linea
-                )
+            # El parámetro es una variable local nueva: puede ocultar una
+            # constante del ámbito donde se definió la función.
             entorno.asignar(parametro, valor)
         try:
             for sentencia in funcion.cuerpo:
@@ -607,7 +641,8 @@ class Interprete:
                     f"La clave «{indice}» no está en el diccionario", linea
                 )
             return objeto[indice]
-        if isinstance(indice, bool) or not isinstance(indice, int):
+        indice = _como_entero(indice)
+        if indice is None:
             raise ErrorTipo("El índice debe ser un número entero", linea)
         if isinstance(objeto, (list, str)):
             if indice < 0 or indice >= len(objeto):
@@ -625,7 +660,8 @@ class Interprete:
                 raise ErrorTipo("Las claves de un diccionario son textos", linea)
             objeto[indice] = valor
             return
-        if isinstance(indice, bool) or not isinstance(indice, int):
+        indice = _como_entero(indice)
+        if indice is None:
             raise ErrorTipo("El índice debe ser un número entero", linea)
         if not isinstance(objeto, list):
             raise ErrorTipo(
@@ -643,13 +679,18 @@ class Interprete:
     def _rebanar(self, objeto, inicio, fin, linea: int):
         if not isinstance(objeto, (str, list)):
             raise ErrorTipo(f"No se puede rebanar {tipo_de(objeto)}", linea)
+        limites = []
         for limite in (inicio, fin):
-            if limite is not None and (
-                isinstance(limite, bool) or not isinstance(limite, int)
-            ):
+            if limite is None:
+                limites.append(None)
+                continue
+            convertido = _como_entero(limite)
+            if convertido is None:
                 raise ErrorTipo(
                     "Los límites de una rebanada deben ser números enteros", linea
                 )
+            limites.append(convertido)
+        inicio, fin = limites
         if (inicio is not None and inicio < 0) or (fin is not None and fin < 0):
             raise ErrorEjecucion(
                 "Los límites de una rebanada no pueden ser negativos", linea

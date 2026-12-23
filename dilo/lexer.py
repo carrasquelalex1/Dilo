@@ -154,6 +154,8 @@ def _leer_cadena(fuente: str, i: int, linea: int) -> tuple[str, int, int]:
             if i + 1 >= len(fuente):
                 break
             sig = fuente[i + 1]
+            if sig == "\n":
+                linea += 1
             parte.append(mapa.get(sig, sig))
             i += 2
             continue
@@ -166,6 +168,17 @@ def _leer_cadena(fuente: str, i: int, linea: int) -> tuple[str, int, int]:
     raise ErrorSintaxis("Falta la comilla de cierre del texto", linea_inicio)
 
 
+_LARGO_MAX_FRASE = max(len(frase.split()) for frase in FRASES_COMPARACION)
+_TIPOS_FRASE = ("NOMBRE", "PALABRA:o")
+
+
+def _termina_operando(tok: Token) -> bool:
+    """¿Este token puede ser el final de un operando (para detectar «x es …»)?."""
+    if tok.tipo in ("NOMBRE", "NUMERO", "TEXTO", "PALABRA:verdadero", "PALABRA:falso"):
+        return True
+    return tok.tipo == "OP" and tok.valor in (")", "]")
+
+
 def _unir_comparaciones(tokens: list[Token]) -> list[Token]:
     """Convierte «es mayor que», «es igual a», etc. en un token COMPARACION."""
     resultado: list[Token] = []
@@ -175,11 +188,13 @@ def _unir_comparaciones(tokens: list[Token]) -> list[Token]:
         if tok.tipo == "NOMBRE" and normalizar(tok.valor) == "es":
             frase_encontrada = None
             largo_usado = 0
-            for largo in range(4, 0, -1):
+            for largo in range(_LARGO_MAX_FRASE, 0, -1):
                 if i + largo > len(tokens):
                     continue
                 grupo = tokens[i : i + largo]
-                if any(t.tipo != "NOMBRE" for t in grupo):
+                # «es mayor O igual que»: la «o» es palabra reservada, pero
+                # forma parte de la frase de comparación.
+                if any(t.tipo not in _TIPOS_FRASE for t in grupo):
                     continue
                 frase = " ".join(normalizar(t.valor) for t in grupo)
                 if frase in FRASES_COMPARACION:
@@ -187,6 +202,7 @@ def _unir_comparaciones(tokens: list[Token]) -> list[Token]:
                     largo_usado = largo
                     break
             if frase_encontrada is None:
+                previo = tokens[i - 1] if i > 0 else None
                 siguiente = tokens[i + 1] if i + 1 < len(tokens) else None
                 parece_operando = siguiente is not None and (
                     siguiente.tipo in ("NOMBRE", "NUMERO", "TEXTO")
@@ -194,8 +210,10 @@ def _unir_comparaciones(tokens: list[Token]) -> list[Token]:
                     in ("PALABRA:verdadero", "PALABRA:falso", "PALABRA:no")
                     or (siguiente.tipo == "OP" and siguiente.valor in ("(", "[", "-"))
                 )
-                if not parece_operando:
-                    resultado.append(tok)  # «es» como nombre de variable
+                # Solo es una comparación incompleta si «es» va entre operandos
+                # («x es 5»). Si no, es el nombre de una variable («decir es - 1»).
+                if not (previo is not None and _termina_operando(previo) and parece_operando):
+                    resultado.append(tok)
                     i += 1
                     continue
                 raise ErrorSintaxis(

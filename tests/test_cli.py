@@ -56,6 +56,21 @@ class TestCLI(unittest.TestCase):
         self.assertIn("recursión", resultado.stderr)
         self.assertNotIn("Traceback", resultado.stderr)
 
+    def test_run_directorio_sin_traceback(self):
+        resultado = correr("run", str(RAIZ))
+        self.assertEqual(resultado.returncode, 1)
+        self.assertIn("directorio", resultado.stderr)
+        self.assertNotIn("Traceback", resultado.stderr)
+
+    def test_run_archivo_no_utf8_sin_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archivo = Path(tmp) / "malo.dilo"
+            archivo.write_bytes(b"\xff\xfe\x00")
+            resultado = correr("run", str(archivo))
+        self.assertEqual(resultado.returncode, 1)
+        self.assertIn("UTF-8", resultado.stderr)
+        self.assertNotIn("Traceback", resultado.stderr)
+
     def test_texto_multilinea_sin_cerrar_reporta_linea_inicial(self):
         with tempfile.TemporaryDirectory() as tmp:
             archivo = Path(tmp) / "roto.dilo"
@@ -95,6 +110,19 @@ class TestREPL(unittest.TestCase):
         self.assertEqual(resultado.returncode, 0)
         self.assertIn("✗", resultado.stdout)
         self.assertIn("4", resultado.stdout)
+
+    def test_error_dentro_de_fin_si_no_atasca_el_repl(self):
+        entrada = (
+            "si verdadero entonces\n"
+            "  decir csao\n"
+            "fin si\n"
+            'decir "despues"\n'
+            "salir\n"
+        )
+        resultado = correr("repl", entrada=entrada)
+        self.assertEqual(resultado.returncode, 0)
+        self.assertIn("✗", resultado.stdout)
+        self.assertIn("despues", resultado.stdout)
 
 
 if __name__ == "__main__":

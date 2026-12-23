@@ -11,7 +11,7 @@ Gramática (simplificada):
                  | "para" "cada" NOMBRE "en" o "hacer" bloque "fin" ["para" en la misma línea]
                  | "repetir" o "veces" "hacer" bloque "fin" ["repetir" en la misma línea]
                  | "funcion" NOMBRE "(" [NOMBRE {"," NOMBRE}] ")" bloque "fin" ["funcion" en la misma línea]
-                 | "devolver" [o]
+                 | "devolver" [o en la misma línea]
                  | "decir" o
                  | "romper"
                  | "continuar"
@@ -289,7 +289,11 @@ class Parser:
             return Continuar(tok.linea)
         if tipo == "PALABRA:devolver":
             self._comer()
-            if self._tipo() in ("PALABRA:fin", "PALABRA:sino", "FIN_ARCHIVO"):
+            siguiente = self._actual()
+            if (
+                siguiente.tipo in ("PALABRA:fin", "PALABRA:sino", "FIN_ARCHIVO")
+                or siguiente.linea > tok.linea
+            ):
                 return Devolver(None, tok.linea)
             return Devolver(self._expresion(), tok.linea)
         if tipo == "PALABRA:decir":

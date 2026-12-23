@@ -554,6 +554,110 @@ class TestDilo(unittest.TestCase):
             ejecutar("sea x = 5\nsi x es 5 entonces decir \"ok\" fin")
         self.assertIn("comparación", str(ctx.exception))
 
+    # --- v0.3.2: hallazgos de auditoría -------------------------------
+    def test_comparaciones_mayor_menor_o_igual(self):
+        self.assertEqual(ejecutar("decir 3 es mayor o igual que 2"), "verdadero\n")
+        self.assertEqual(ejecutar("decir 2 es mayor o igual que 3"), "falso\n")
+        self.assertEqual(ejecutar("decir 2 es menor o igual que 2"), "verdadero\n")
+        self.assertEqual(ejecutar("decir 7 es menor o igual a 6"), "falso\n")
+        self.assertEqual(ejecutar("decir 3 es mayor que 2 o falso"), "verdadero\n")
+
+    def test_division_entera_sirve_como_indice_y_rebanada(self):
+        self.assertEqual(ejecutar("sea a = [10, 20, 30]\ndecir a[4 / 2]"), "30\n")
+        self.assertEqual(ejecutar('decir "hola"[4 / 2:]'), "la\n")
+        self.assertEqual(ejecutar("decir [10, 20, 30][1:6 / 2]"), "[20, 30]\n")
+        self.assertEqual(
+            ejecutar('repetir 6 / 2 veces hacer decir "x" fin'), "x\nx\nx\n"
+        )
+
+    def test_division_no_entera_sigue_siendo_error(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("decir [1, 2, 3][3 / 2]")
+        self.assertIn("número entero", str(ctx.exception))
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir "hola"[1.5:]')
+        self.assertIn("números enteros", str(ctx.exception))
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("repetir 1.5 veces hacer decir 1 fin")
+        self.assertIn("entero", str(ctx.exception))
+
+    def test_sea_dentro_de_para_cada_persiste_como_en_otros_bloques(self):
+        codigo = "para cada x en [1, 2, 3] hacer sea z = x fin\ndecir z"
+        self.assertEqual(ejecutar(codigo), "3\n")
+
+    def test_variable_de_para_cada_es_temporal(self):
+        codigo = (
+            "sea x = 10\n"
+            "para cada x en [1, 2] hacer decir x fin\n"
+            "decir x"
+        )
+        self.assertEqual(ejecutar(codigo), "1\n2\n10\n")
+
+    def test_para_cada_sin_variable_previa_no_deja_residuo(self):
+        codigo = "para cada elem en [1, 2] hacer decir elem fin\ndecir elem"
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar(codigo)
+        self.assertIn("No conozco la variable «elem»", str(ctx.exception))
+
+    def test_constante_se_puede_sombrear_en_parametro(self):
+        codigo = (
+            "sea constante PI = 1\n"
+            "sea funcion f(PI) devolver PI * 10 fin\n"
+            "decir f(2)\n"
+            "decir PI"
+        )
+        self.assertEqual(ejecutar(codigo), "20\n1\n")
+
+    def test_constante_se_puede_sombrear_con_sea_local(self):
+        codigo = (
+            "sea constante PI = 1\n"
+            "sea funcion g() sea PI = 5 devolver PI fin\n"
+            "decir g()\n"
+            "decir PI"
+        )
+        self.assertEqual(ejecutar(codigo), "5\n1\n")
+
+    def test_constante_se_puede_sombrear_en_para_cada(self):
+        codigo = (
+            "sea constante PI = 3\n"
+            "para cada PI en [7, 8] hacer decir PI fin\n"
+            "decir PI"
+        )
+        self.assertEqual(ejecutar(codigo), "7\n8\n3\n")
+
+    def test_asignacion_sin_sea_si_choca_con_constante_externa(self):
+        codigo = (
+            "sea constante PI = 1\n"
+            "sea funcion h() PI = 2 fin\n"
+            "h()"
+        )
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar(codigo)
+        self.assertIn("constante", str(ctx.exception))
+
+    def test_es_variable_con_menos_indice_y_llamada(self):
+        self.assertEqual(ejecutar("sea es = 3\ndecir es - 1"), "2\n")
+        self.assertEqual(ejecutar("sea es = [9]\ndecir es[0]"), "9\n")
+        self.assertEqual(
+            ejecutar("sea funcion es(n) devolver n * 2 fin\ndecir es(2)"), "4\n"
+        )
+
+    def test_devolver_sin_valor_seguido_de_otra_sentencia(self):
+        codigo = (
+            "sea funcion f()\n"
+            "    devolver\n"
+            "    decir \"no\"\n"
+            "fin\n"
+            "decir f()\n"
+            "f()"
+        )
+        self.assertEqual(ejecutar(codigo), "nada\n")
+
+    def test_salto_de_linea_escapado_cuenta_bien_las_lineas(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir "hola\\\nmundo"\ndecir csao')
+        self.assertEqual(ctx.exception.linea, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

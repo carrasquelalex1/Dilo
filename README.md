@@ -15,7 +15,7 @@ sino
 fin
 ```
 
-> **Estado: v0.3.0 (pre-alpha).** Es un prototipo funcional hecho para aprender y
+> **Estado: v0.3.2 (pre-alpha).** Es un prototipo funcional hecho para aprender y
 > divertirse. La gramática crecerá con cada versión; puede cambiar sin aviso.
 
 ## Características
@@ -107,8 +107,14 @@ Para asignar fuera de una condición usa `sea` o `nombre = valor` al inicio de l
 - `x = …` **cambia** la variable donde ya exista (busca en el bloque actual y luego
   hacia afuera); si no existe, la crea ahí. Por eso un acumulador dentro de
   `para cada` o de una función sí modifica el `total` de afuera.
-- La variable de `para cada x en …` vive solo dentro de cada vuelta del bucle.
+- La variable de `para cada x en …` es temporal: existe durante el bucle y al
+  terminar se restaura la que hubiera afuera (si existía). El cuerpo del bucle
+  comparte el entorno, igual que `si`, `mientras` y `repetir`.
 - Una constante no se puede reasignar ni modificar por índice (`lista[0] = …`).
+  En un ámbito interno (función, parámetro o bucle) puedes usar el mismo nombre
+  para una variable local; la constante de afuera no cambia. La protección es
+  por el nombre: si pasas la lista constante a otra variable normal, a través de
+  esa variable sí se puede modificar el contenido (limitación conocida).
 - Las funciones se pueden definir y llamar dentro de otras funciones (ven las
   variables del lugar donde se crearon).
 

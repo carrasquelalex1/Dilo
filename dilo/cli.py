@@ -20,7 +20,21 @@ def _ejecutar_archivo(ruta: str) -> int:
     if not archivo.exists():
         print(f"✗ No encuentro el archivo «{ruta}»", file=sys.stderr)
         return 1
-    fuente = archivo.read_text(encoding="utf-8")
+    if archivo.is_dir():
+        print(f"✗ «{ruta}» es un directorio, no un archivo de Dilo", file=sys.stderr)
+        return 1
+    try:
+        fuente = archivo.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        print(
+            f"✗ No puedo leer «{ruta}»: el archivo no es texto UTF-8 válido",
+            file=sys.stderr,
+        )
+        return 1
+    except OSError as error:
+        detalle = error.strerror or str(error)
+        print(f"✗ No puedo leer «{ruta}»: {detalle}", file=sys.stderr)
+        return 1
     interprete = Interprete()
     try:
         interprete.ejecutar(parsear(fuente))
@@ -57,17 +71,25 @@ def _falta_fin(fuente: str) -> bool:
         tokens = tokenizar(fuente)
     except ErrorDilo:
         return False
-    apertura = sum(
-        1
-        for t in tokens
-        if t.tipo in (
-            "PALABRA:si",
-            "PALABRA:mientras",
-            "PALABRA:funcion",
-            "PALABRA:para",
-            "PALABRA:repetir",
-        )
+    aperturas = (
+        "PALABRA:si",
+        "PALABRA:mientras",
+        "PALABRA:funcion",
+        "PALABRA:para",
+        "PALABRA:repetir",
     )
+    apertura = 0
+    for i, t in enumerate(tokens):
+        if t.tipo not in aperturas:
+            continue
+        # «fin si», «fin mientras»… en la misma línea cierran, no abren.
+        if (
+            i > 0
+            and tokens[i - 1].tipo == "PALABRA:fin"
+            and tokens[i - 1].linea == t.linea
+        ):
+            continue
+        apertura += 1
     cierre = sum(1 for t in tokens if t.tipo == "PALABRA:fin")
     return apertura > cierre
 
