@@ -83,6 +83,36 @@ class TestDilo(unittest.TestCase):
     def test_comentarios(self):
         self.assertEqual(ejecutar('# esto es un comentario\ndecir "vale"'), "vale\n")
 
+    def test_variable_palabra_reservada(self):
+        self.assertEqual(ejecutar("variable x = 5\ndecir x"), "5\n")
+
+    def test_constante(self):
+        self.assertEqual(ejecutar("sea constante PI = 3.14\ndecir PI"), "3.14\n")
+
+    def test_variable_constante(self):
+        self.assertEqual(
+            ejecutar('variable constante SALUDO = "hola"\ndecir SALUDO'), "hola\n"
+        )
+
+    def test_constante_no_puede_cambiar(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea constante PI = 3.14\nPI = 9")
+        self.assertIn("constante", str(ctx.exception))
+
+    def test_constante_no_se_reasignatura_con_sea(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea constante PI = 3.14\nsea PI = 9")
+        self.assertIn("constante", str(ctx.exception))
+
+    def test_sea_funcion(self):
+        codigo = "sea funcion triple(n) devolver n * 3 fin\ndecir triple(4)"
+        self.assertEqual(ejecutar(codigo), "12\n")
+
+    def test_funcion_no_puede_ser_constante(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea constante funcion f() fin")
+        self.assertIn("constante", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

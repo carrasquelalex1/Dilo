@@ -41,6 +41,7 @@ class FuncionDef:
 class Entorno:
     def __init__(self, padre: "Entorno | None" = None):
         self.valores: dict = {}
+        self.constantes: set = set()
         self.padre = padre
 
     def obtener(self, nombre: str):
@@ -52,6 +53,16 @@ class Entorno:
 
     def asignar(self, nombre: str, valor) -> None:
         self.valores[nombre] = valor
+
+    def marcar_constante(self, nombre: str) -> None:
+        self.constantes.add(nombre)
+
+    def es_constante(self, nombre: str) -> bool:
+        if nombre in self.constantes:
+            return True
+        if self.padre is not None:
+            return self.padre.es_constante(nombre)
+        return False
 
 
 def tipo_de(valor) -> str:
@@ -127,7 +138,18 @@ class Interprete:
 
     def _ejecutar(self, nodo, entorno: Entorno) -> None:
         if isinstance(nodo, Asignacion):
-            entorno.asignar(nodo.nombre, self._evaluar(nodo.expresion, entorno))
+            if entorno.es_constante(nodo.nombre):
+                if not nodo.constante:
+                    raise ErrorEjecucion(
+                        f"«{nodo.nombre}» es constante y no puede cambiar", nodo.linea
+                    )
+                raise ErrorEjecucion(
+                    f"«{nodo.nombre}» ya fue declarada como constante", nodo.linea
+                )
+            valor = self._evaluar(nodo.expresion, entorno)
+            entorno.asignar(nodo.nombre, valor)
+            if nodo.constante:
+                entorno.marcar_constante(nodo.nombre)
             return
         if isinstance(nodo, Decir):
             print(_a_texto(self._evaluar(nodo.expresion, entorno)), file=self.salida)

@@ -58,6 +58,7 @@ class Asignacion:
     nombre: str
     expresion: object
     linea: int
+    constante: bool = False
 
 
 @dataclass
@@ -192,11 +193,8 @@ class Parser:
     def _sentencia(self):
         tok = self._actual()
         tipo = tok.tipo
-        if tipo == "PALABRA:sea":
-            self._comer()
-            nombre = self._nombre_variable()
-            self._esperar_op("=")
-            return Asignacion(nombre, self._expresion(), tok.linea)
+        if tipo in ("PALABRA:sea", "PALABRA:variable"):
+            return self._declaracion(tok)
         if tipo == "PALABRA:si":
             return self._si()
         if tipo == "PALABRA:mientras":
@@ -220,6 +218,21 @@ class Parser:
             return self._expresion()
         raise ErrorSintaxis(f"No entiendo «{tok.valor or tok.tipo}» aquí", tok.linea)
 
+    def _declaracion(self, tok):
+        """`sea`/`variable` [constante] NOMBRE = expr  ·  `sea funcion` …"""
+        self._comer()  # sea / variable
+        es_constante = False
+        if self._tipo() == "PALABRA:constante":
+            self._comer()
+            es_constante = True
+        if self._tipo() == "PALABRA:funcion":
+            if es_constante:
+                raise ErrorSintaxis("Una función no puede ser constante", tok.linea)
+            return self._funcion(tok.linea)
+        nombre = self._nombre_variable()
+        self._esperar_op("=")
+        return Asignacion(nombre, self._expresion(), tok.linea, constante=es_constante)
+
     def _si(self):
         tok = self._comer()  # si
         condicion = self._expresion()
@@ -240,8 +253,9 @@ class Parser:
         self._cerrar_bloque("mientras", tok.linea)
         return Mientras(condicion, cuerpo, tok.linea)
 
-    def _funcion(self):
+    def _funcion(self, linea_inicio: int | None = None):
         tok = self._comer()  # funcion
+        inicio = linea_inicio if linea_inicio is not None else tok.linea
         nombre = self._nombre_variable()
         self._esperar_op("(")
         parametros = []
@@ -253,9 +267,9 @@ class Parser:
                     continue
                 break
         self._esperar_op(")")
-        cuerpo = self._bloque(tok.linea)
-        self._cerrar_bloque("funcion", tok.linea)
-        return Funcion(nombre, parametros, cuerpo, tok.linea)
+        cuerpo = self._bloque(inicio)
+        self._cerrar_bloque("funcion", inicio)
+        return Funcion(nombre, parametros, cuerpo, inicio)
 
     def _bloque(self, linea_inicio: int) -> list:
         sentencias = []

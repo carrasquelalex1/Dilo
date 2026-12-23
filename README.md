@@ -18,8 +18,9 @@ fin
 
 ## Características
 
-- 🔤 **Palabras en español**: `sea`, `si`, `sino`, `entonces`, `mientras`, `hacer`,
-  `decir`, `funcion`, `devolver`, `fin`, `y`, `o`, `no`, `verdadero`, `falso`.
+- 🔤 **Palabras en español**: `sea`, `variable`, `constante`, `si`, `sino`, `entonces`,
+  `mientras`, `hacer`, `decir`, `funcion`, `devolver`, `fin`, `y`, `o`, `no`,
+  `verdadero`, `falso`.
 - 🧠 **Sin tildes ni mayúsculas obligatorias**: `ES MAYOR QUE`, `es mayor que` y
   `es más que` valen lo mismo.
 - ⚖️ **Comparaciones naturales**: `es mayor que`, `es menor que`, `es igual a`,
@@ -64,11 +65,12 @@ dilo> salir
 
 | Construcción | Ejemplo |
 |---|---|
-| Variable | `sea caso = 20` · reasignar: `caso = 21` |
+| Variable | `sea caso = 20` o `variable caso = 20` · reasignar: `caso = 21` |
+| Constante | `sea constante PI = 3.14` (también `variable constante …`; no puede cambiar) |
 | Condición | `si caso es mayor que 19 entonces … sino … fin` |
 | Bucle | `mientras cuenta <= 5 hacer … fin` |
 | Decir | `decir "hola"` (alias: `mostrar`, `imprimir`) |
-| Función | `funcion doble(n) devolver n * 2 fin` |
+| Función | `sea funcion doble(n) devolver n * 2 fin` (también `funcion …` a secas) |
 | Booleanos | `verdadero`, `falso`, `y`, `o`, `no` |
 | Aritmética | `+  -  *  /` (`/` siempre da decimal; se imprime entero si es entero) |
 | Texto | `"asdf"` o `'asdf'`; `texto + número` concatena |

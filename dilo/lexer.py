@@ -29,6 +29,8 @@ class Token:
 
 PALABRAS_RESERVADAS = {
     "sea": "PALABRA:sea",
+    "variable": "PALABRA:variable",
+    "constante": "PALABRA:constante",
     "si": "PALABRA:si",
     "sino": "PALABRA:sino",
     "entonces": "PALABRA:entonces",

@@ -1,0 +1,13 @@
+# Las constantes no pueden cambiar; las variables sí
+sea constante PI = 3.14
+variable nombre = "Alex"
+
+sea funcion doble(n)
+    devolver n * 2
+fin
+
+decir nombre + ", PI = " + PI
+decir doble(21)
+
+# Si intentas cambiar una constante, Dilo te frena:
+#   PI = 9   →   ✗ «PI» es constante y no puede cambiar
