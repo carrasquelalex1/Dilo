@@ -113,6 +113,57 @@ class TestDilo(unittest.TestCase):
             ejecutar("sea constante funcion f() fin")
         self.assertIn("constante", str(ctx.exception))
 
+    # --- v0.2: listas, bucles y builtins ----------------------------
+    def test_lista_literal_y_decir(self):
+        self.assertEqual(ejecutar("sea lista = [1, 2, 3]\ndecir lista"), "[1, 2, 3]\n")
+
+    def test_lista_indice_lectura(self):
+        self.assertEqual(ejecutar("sea lista = [10, 20, 30]\ndecir lista[1]"), "20\n")
+
+    def test_lista_indice_escritura(self):
+        codigo = "sea lista = [10, 20, 30]\nlista[0] = 99\ndecir lista[0]"
+        self.assertEqual(ejecutar(codigo), "99\n")
+
+    def test_longitud_lista(self):
+        self.assertEqual(ejecutar("decir longitud([1, 2, 2026])"), "3\n")
+
+    def test_para_cada_lista(self):
+        codigo = "para cada numero en [1, 2, 3] hacer decir numero fin"
+        self.assertEqual(ejecutar(codigo), "1\n2\n3\n")
+
+    def test_para_cada_texto(self):
+        codigo = 'para cada letra en "sol" hacer decir letra fin'
+        self.assertEqual(ejecutar(codigo), "s\no\nl\n")
+
+    def test_repetir_veces(self):
+        codigo = 'repetir 3 veces hacer decir "hey" fin'
+        self.assertEqual(ejecutar(codigo), "hey\nhey\nhey\n")
+
+    def test_absoluto(self):
+        self.assertEqual(ejecutar("decir absoluto(-5)"), "5\n")
+
+    def test_redondear(self):
+        self.assertEqual(ejecutar("decir redondear(3.7)"), "4\n")
+
+    def test_mayusculas_minusculas(self):
+        self.assertEqual(ejecutar('decir mayusculas("hola")'), "HOLA\n")
+        self.assertEqual(ejecutar('decir minusculas("HOLA")'), "hola\n")
+
+    def test_indice_fuera_de_rango(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("decir [1, 2][5]")
+        self.assertIn("fuera de rango", str(ctx.exception))
+
+    def test_repetir_negativo(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('repetir -1 veces hacer decir "x" fin')
+        self.assertIn("negativo", str(ctx.exception))
+
+    def test_para_cada_no_iterable(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("para cada x en 5 hacer decir x fin")
+        self.assertIn("para cada", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

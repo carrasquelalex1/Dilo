@@ -37,6 +37,11 @@ PALABRAS_RESERVADAS = {
     "fin": "PALABRA:fin",
     "mientras": "PALABRA:mientras",
     "hacer": "PALABRA:hacer",
+    "para": "PALABRA:para",
+    "cada": "PALABRA:cada",
+    "en": "PALABRA:en",
+    "repetir": "PALABRA:repetir",
+    "veces": "PALABRA:veces",
     "decir": "PALABRA:decir",
     "mostrar": "PALABRA:decir",
     "imprimir": "PALABRA:decir",
@@ -76,7 +81,7 @@ FRASES_COMPARACION = {
     "es menos": "lt",
 }
 
-_OPERADORES = ("==", "!=", ">=", "<=", "=", ">", "<", "+", "-", "*", "/", "(", ")", ",")
+_OPERADORES = ("==", "!=", ">=", "<=", "=", ">", "<", "+", "-", "*", "/", "(", ")", "[", "]", ",")
 
 _NUMERO = re.compile(r"\d+(?:\.\d+)?")
 

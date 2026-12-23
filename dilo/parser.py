@@ -119,6 +119,42 @@ class Devolver:
 
 
 @dataclass
+class Lista:
+    elementos: list
+    linea: int
+
+
+@dataclass
+class Indexacion:
+    objeto: object
+    indice: object
+    linea: int
+
+
+@dataclass
+class AsignacionIndice:
+    objeto: object
+    indice: object
+    valor: object
+    linea: int
+
+
+@dataclass
+class ParaCada:
+    nombre: str
+    iterable: object
+    cuerpo: list
+    linea: int
+
+
+@dataclass
+class Repetir:
+    veces: object
+    cuerpo: list
+    linea: int
+
+
+@dataclass
 class Programa:
     sentencias: list
 
@@ -201,6 +237,10 @@ class Parser:
             return self._mientras()
         if tipo == "PALABRA:funcion":
             return self._funcion()
+        if tipo == "PALABRA:para":
+            return self._para_cada()
+        if tipo == "PALABRA:repetir":
+            return self._repetir()
         if tipo == "PALABRA:devolver":
             self._comer()
             if self._tipo() in ("PALABRA:fin", "PALABRA:sino", "FIN_ARCHIVO"):
@@ -210,12 +250,7 @@ class Parser:
             self._comer()
             return Decir(self._expresion(), tok.linea)
         if tipo == "NOMBRE":
-            siguiente = self.tokens[self.pos + 1]
-            if siguiente.tipo == "OP" and siguiente.valor == "=":
-                nombre = self._comer().valor
-                self._comer()  # el "="
-                return Asignacion(nombre, self._expresion(), tok.linea)
-            return self._expresion()
+            return self._asignacion_o_expresion()
         raise ErrorSintaxis(f"No entiendo «{tok.valor or tok.tipo}» aquí", tok.linea)
 
     def _declaracion(self, tok):
@@ -232,6 +267,42 @@ class Parser:
         nombre = self._nombre_variable()
         self._esperar_op("=")
         return Asignacion(nombre, self._expresion(), tok.linea, constante=es_constante)
+
+    def _asignacion_o_expresion(self):
+        """`x = …`, `x[i] = …` o una expresión suelta."""
+        tok = self._actual()
+        guardar = self.pos
+        expr = self._postfijo()
+        if self._tipo() == "OP" and self._valor() == "=":
+            self._comer()  # el "="
+            valor = self._expresion()
+            if isinstance(expr, Variable):
+                return Asignacion(expr.nombre, valor, tok.linea)
+            if isinstance(expr, Indexacion):
+                return AsignacionIndice(expr.objeto, expr.indice, valor, tok.linea)
+            raise ErrorSintaxis("No se puede asignar a esto", tok.linea)
+        self.pos = guardar  # no era asignación: era una expresión suelta
+        return self._expresion()
+
+    def _para_cada(self):
+        tok = self._comer()  # para
+        self._esperar_palabra("cada")
+        nombre = self._nombre_variable()
+        self._esperar_palabra("en")
+        iterable = self._expresion()
+        self._esperar_palabra("hacer")
+        cuerpo = self._bloque(tok.linea)
+        self._cerrar_bloque("para", tok.linea)
+        return ParaCada(nombre, iterable, cuerpo, tok.linea)
+
+    def _repetir(self):
+        tok = self._comer()  # repetir
+        veces = self._expresion()
+        self._esperar_palabra("veces")
+        self._esperar_palabra("hacer")
+        cuerpo = self._bloque(tok.linea)
+        self._cerrar_bloque("repetir", tok.linea)
+        return Repetir(veces, cuerpo, tok.linea)
 
     def _si(self):
         tok = self._comer()  # si
@@ -343,7 +414,16 @@ class Parser:
         if self._tipo() == "OP" and self._valor() == "-":
             tok = self._comer()
             return Unaria("-", self._unario(), tok.linea)
-        return self._primario()
+        return self._postfijo()
+
+    def _postfijo(self):
+        expr = self._primario()
+        while self._tipo() == "OP" and self._valor() == "[":
+            tok = self._comer()  # [
+            indice = self._expresion()
+            self._esperar_op("]")
+            expr = Indexacion(expr, indice, tok.linea)
+        return expr
 
     def _primario(self):
         tok = self._actual()
@@ -380,6 +460,18 @@ class Parser:
             expresion = self._expresion()
             self._esperar_op(")")
             return expresion
+        if tok.tipo == "OP" and tok.valor == "[":
+            self._comer()
+            elementos = []
+            if self._tipo() != "OP" or self._valor() != "]":
+                while True:
+                    elementos.append(self._expresion())
+                    if self._tipo() == "OP" and self._valor() == ",":
+                        self._comer()
+                        continue
+                    break
+            self._esperar_op("]")
+            return Lista(elementos, tok.linea)
         raise ErrorSintaxis(
             f"No entiendo «{tok.valor or tok.tipo}» en una expresión", tok.linea
         )

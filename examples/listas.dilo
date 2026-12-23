@@ -1,0 +1,15 @@
+# Listas, bucles y algunas funciones útiles
+sea frutas = ["pera", "manzana", "guayaba"]
+
+para cada fruta en frutas hacer
+    decir fruta
+fin
+
+repetir 3 veces hacer
+    decir "¡Dilo!"
+fin
+
+sea numeros = [3, 7, 12]
+decir "el primero es " + numeros[0]
+decir "son " + longitud(numeros) + " números"
+decir mayusculas("hecho con dilo")

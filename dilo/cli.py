@@ -39,7 +39,13 @@ def _falta_fin(fuente: str) -> bool:
     apertura = sum(
         1
         for t in tokens
-        if t.tipo in ("PALABRA:si", "PALABRA:mientras", "PALABRA:funcion")
+        if t.tipo in (
+            "PALABRA:si",
+            "PALABRA:mientras",
+            "PALABRA:funcion",
+            "PALABRA:para",
+            "PALABRA:repetir",
+        )
     )
     cierre = sum(1 for t in tokens if t.tipo == "PALABRA:fin")
     return apertura > cierre

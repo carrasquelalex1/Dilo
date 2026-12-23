@@ -14,15 +14,20 @@ from .errores import (
 )
 from .parser import (
     Asignacion,
+    AsignacionIndice,
     Binaria,
     Booleano,
     Decir,
     Devolver,
     Funcion,
+    Indexacion,
     Llamada,
+    Lista,
     Mientras,
     Numero,
+    ParaCada,
     Programa,
+    Repetir,
     Si,
     Texto,
     Unaria,
@@ -121,12 +126,45 @@ class Interprete:
     def _registrar_nativos(self):
         def longitud(argumentos, linea):
             if len(argumentos) != 1:
-                raise ErrorTipo("«longitud» necesita exactamente un texto", linea)
-            if not isinstance(argumentos[0], str):
-                raise ErrorTipo("«longitud» solo funciona con textos", linea)
-            return len(argumentos[0])
+                raise ErrorTipo("«longitud» necesita exactamente un argumento", linea)
+            valor = argumentos[0]
+            if isinstance(valor, (str, list)):
+                return len(valor)
+            raise ErrorTipo("«longitud» solo funciona con textos y listas", linea)
+
+        def absoluto(argumentos, linea):
+            self._exigir_un_numero(argumentos, linea, "absoluto")
+            return abs(argumentos[0])
+
+        def redondear(argumentos, linea):
+            self._exigir_un_numero(argumentos, linea, "redondear")
+            return round(argumentos[0])
+
+        def mayusculas(argumentos, linea):
+            self._exigir_un_texto(argumentos, linea, "mayusculas")
+            return argumentos[0].upper()
+
+        def minusculas(argumentos, linea):
+            self._exigir_un_texto(argumentos, linea, "minusculas")
+            return argumentos[0].lower()
 
         self.global_.asignar("longitud", longitud)
+        self.global_.asignar("absoluto", absoluto)
+        self.global_.asignar("redondear", redondear)
+        self.global_.asignar("mayusculas", mayusculas)
+        self.global_.asignar("minusculas", minusculas)
+
+    def _exigir_un_numero(self, argumentos, linea, nombre):
+        if (
+            len(argumentos) != 1
+            or isinstance(argumentos[0], bool)
+            or not isinstance(argumentos[0], (int, float))
+        ):
+            raise ErrorTipo(f"«{nombre}» necesita exactamente un número", linea)
+
+    def _exigir_un_texto(self, argumentos, linea, nombre):
+        if len(argumentos) != 1 or not isinstance(argumentos[0], str):
+            raise ErrorTipo(f"«{nombre}» necesita exactamente un texto", linea)
 
     # --- ejecutar ----------------------------------------------------
     def ejecutar(self, programa: Programa) -> None:
@@ -151,6 +189,12 @@ class Interprete:
             if nodo.constante:
                 entorno.marcar_constante(nodo.nombre)
             return
+        if isinstance(nodo, AsignacionIndice):
+            objeto = self._evaluar(nodo.objeto, entorno)
+            indice = self._evaluar(nodo.indice, entorno)
+            valor = self._evaluar(nodo.valor, entorno)
+            self._escribir_indice(objeto, indice, valor, nodo.linea)
+            return
         if isinstance(nodo, Decir):
             print(_a_texto(self._evaluar(nodo.expresion, entorno)), file=self.salida)
             return
@@ -162,6 +206,35 @@ class Interprete:
             return
         if isinstance(nodo, Mientras):
             while _verdadero(self._evaluar(nodo.condicion, entorno)):
+                for sentencia in nodo.cuerpo:
+                    self._ejecutar(sentencia, entorno)
+            return
+        if isinstance(nodo, ParaCada):
+            iterable = self._evaluar(nodo.iterable, entorno)
+            if isinstance(iterable, str):
+                elementos = list(iterable)
+            elif isinstance(iterable, list):
+                elementos = iterable
+            else:
+                raise ErrorTipo(
+                    f"«para cada» necesita una lista o un texto, no {tipo_de(iterable)}",
+                    nodo.linea,
+                )
+            for elemento in elementos:
+                entorno_iteration = Entorno(padre=entorno)
+                entorno_iteration.asignar(nodo.nombre, elemento)
+                for sentencia in nodo.cuerpo:
+                    self._ejecutar(sentencia, entorno_iteration)
+            return
+        if isinstance(nodo, Repetir):
+            veces = self._evaluar(nodo.veces, entorno)
+            if isinstance(veces, bool) or not isinstance(veces, int):
+                raise ErrorTipo("«repetir» necesita un número de veces entero", nodo.linea)
+            if veces < 0:
+                raise ErrorEjecucion(
+                    "«repetir» no puede tener un número negativo de veces", nodo.linea
+                )
+            for _ in range(veces):
                 for sentencia in nodo.cuerpo:
                     self._ejecutar(sentencia, entorno)
             return
@@ -213,11 +286,17 @@ class Interprete:
             return nodo.valor
         if isinstance(nodo, Booleano):
             return nodo.valor
+        if isinstance(nodo, Lista):
+            return [self._evaluar(e, entorno) for e in nodo.elementos]
         if isinstance(nodo, Variable):
             try:
                 return entorno.obtener(nodo.nombre)
             except VariableNoDefinida:
                 raise VariableNoDefinida(nodo.nombre, nodo.linea) from None
+        if isinstance(nodo, Indexacion):
+            objeto = self._evaluar(nodo.objeto, entorno)
+            indice = self._evaluar(nodo.indice, entorno)
+            return self._leer_indice(objeto, indice, nodo.linea)
         if isinstance(nodo, Llamada):
             argumentos = [self._evaluar(a, entorno) for a in nodo.argumentos]
             return self._llamar(nodo.nombre, argumentos, nodo.linea)
@@ -297,3 +376,32 @@ class Interprete:
             raise ErrorTipo(
                 f"No puedo usar «{op}» con {tipo_de(izq)} y {tipo_de(der)}", linea
             )
+
+    def _leer_indice(self, objeto, indice, linea: int):
+        if isinstance(indice, bool) or not isinstance(indice, int):
+            raise ErrorTipo("El índice debe ser un número entero", linea)
+        if isinstance(objeto, (list, str)):
+            if indice < 0 or indice >= len(objeto):
+                unidad = "elementos" if isinstance(objeto, list) else "letras"
+                raise ErrorEjecucion(
+                    f"El índice {indice} está fuera de rango (tiene {len(objeto)} {unidad})",
+                    linea,
+                )
+            return objeto[indice]
+        raise ErrorTipo(f"No se puede indexar {tipo_de(objeto)}", linea)
+
+    def _escribir_indice(self, objeto, indice, valor, linea: int) -> None:
+        if isinstance(indice, bool) or not isinstance(indice, int):
+            raise ErrorTipo("El índice debe ser un número entero", linea)
+        if not isinstance(objeto, list):
+            raise ErrorTipo(
+                f"Solo se puede asignar a una posición de una lista "
+                f"({tipo_de(objeto)} no es lista)",
+                linea,
+            )
+        if indice < 0 or indice >= len(objeto):
+            raise ErrorEjecucion(
+                f"El índice {indice} está fuera de la lista (tiene {len(objeto)} elementos)",
+                linea,
+            )
+        objeto[indice] = valor

@@ -19,8 +19,8 @@ fin
 ## Características
 
 - 🔤 **Palabras en español**: `sea`, `variable`, `constante`, `si`, `sino`, `entonces`,
-  `mientras`, `hacer`, `decir`, `funcion`, `devolver`, `fin`, `y`, `o`, `no`,
-  `verdadero`, `falso`.
+  `mientras`, `para cada … en …`, `repetir … veces`, `hacer`, `decir`, `funcion`,
+  `devolver`, `fin`, `y`, `o`, `no`, `verdadero`, `falso`.
 - 🧠 **Sin tildes ni mayúsculas obligatorias**: `ES MAYOR QUE`, `es mayor que` y
   `es más que` valen lo mismo.
 - ⚖️ **Comparaciones naturales**: `es mayor que`, `es menor que`, `es igual a`,
@@ -69,13 +69,16 @@ dilo> salir
 | Constante | `sea constante PI = 3.14` (también `variable constante …`; no puede cambiar) |
 | Condición | `si caso es mayor que 19 entonces … sino … fin` |
 | Bucle | `mientras cuenta <= 5 hacer … fin` |
+| Para cada | `para cada fruta en frutas hacer … fin` (también sobre textos) |
+| Repetir | `repetir 3 veces hacer … fin` |
+| Lista | `sea frutas = ["pera", "manzana"]` · acceso `frutas[0]` · asignar `frutas[0] = "uvas"` |
 | Decir | `decir "hola"` (alias: `mostrar`, `imprimir`) |
 | Función | `sea funcion doble(n) devolver n * 2 fin` (también `funcion …` a secas) |
 | Booleanos | `verdadero`, `falso`, `y`, `o`, `no` |
 | Aritmética | `+  -  *  /` (`/` siempre da decimal; se imprime entero si es entero) |
 | Texto | `"asdf"` o `'asdf'`; `texto + número` concatena |
 | Comentarios | `# …` o `// …` |
-| Builtins | `longitud(texto)` |
+| Builtins | `longitud` (textos y listas), `absoluto`, `redondear`, `mayusculas`, `minusculas` |
 
 En una **condición**, `=` significa «igual a» (como en `si caso = 20`).
 Para asignar fuera de una condición usa `sea` o `nombre = valor` al inicio de línea.
@@ -88,6 +91,8 @@ En `examples/`:
 - `caso.dilo` — el ejemplo que originó el lenguaje.
 - `contador.dilo` — bucle `mientras`.
 - `factorial.dilo` — recursión con `funcion`/`devolver`.
+- `constantes.dilo` — `sea constante`, `variable` y `sea funcion`.
+- `listas.dilo` — listas, `para cada`, `repetir` y builtins.
 
 ## Pruebas
 
