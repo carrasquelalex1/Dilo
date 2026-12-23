@@ -251,6 +251,10 @@ class Parser:
             return Decir(self._expresion(), tok.linea)
         if tipo == "NOMBRE":
             return self._asignacion_o_expresion()
+        if tipo in ("NUMERO", "TEXTO") or (
+            tipo == "OP" and tok.valor in ("(", "[", "-")
+        ):
+            return self._expresion()
         raise ErrorSintaxis(f"No entiendo «{tok.valor or tok.tipo}» aquí", tok.linea)
 
     def _declaracion(self, tok):
@@ -292,6 +296,11 @@ class Parser:
         iterable = self._expresion()
         self._esperar_palabra("hacer")
         cuerpo = self._bloque(tok.linea)
+        if not cuerpo:
+            raise ErrorSintaxis(
+                "Falta el cuerpo del «para cada» (no hay nada entre «hacer» y «fin»)",
+                tok.linea,
+            )
         self._cerrar_bloque("para", tok.linea)
         return ParaCada(nombre, iterable, cuerpo, tok.linea)
 
@@ -301,6 +310,11 @@ class Parser:
         self._esperar_palabra("veces")
         self._esperar_palabra("hacer")
         cuerpo = self._bloque(tok.linea)
+        if not cuerpo:
+            raise ErrorSintaxis(
+                "Falta el cuerpo del «repetir» (no hay nada entre «hacer» y «fin»)",
+                tok.linea,
+            )
         self._cerrar_bloque("repetir", tok.linea)
         return Repetir(veces, cuerpo, tok.linea)
 
@@ -309,10 +323,20 @@ class Parser:
         condicion = self._expresion()
         self._esperar_palabra("entonces")
         entonces = self._bloque(tok.linea)
+        if not entonces:
+            raise ErrorSintaxis(
+                "Falta el cuerpo del «si» (no hay nada entre «entonces» y «fin»)",
+                tok.linea,
+            )
         sino = None
         if self._tipo() == "PALABRA:sino":
             self._comer()
             sino = self._bloque(tok.linea)
+            if not sino:
+                raise ErrorSintaxis(
+                    "Falta el cuerpo del «sino» (no hay nada entre «sino» y «fin»)",
+                    tok.linea,
+                )
         self._cerrar_bloque("si", tok.linea)
         return Si(condicion, entonces, sino, tok.linea)
 
@@ -321,6 +345,11 @@ class Parser:
         condicion = self._expresion()
         self._esperar_palabra("hacer")
         cuerpo = self._bloque(tok.linea)
+        if not cuerpo:
+            raise ErrorSintaxis(
+                "Falta el cuerpo del «mientras» (no hay nada entre «hacer» y «fin»)",
+                tok.linea,
+            )
         self._cerrar_bloque("mientras", tok.linea)
         return Mientras(condicion, cuerpo, tok.linea)
 
@@ -339,6 +368,8 @@ class Parser:
                 break
         self._esperar_op(")")
         cuerpo = self._bloque(inicio)
+        if not cuerpo:
+            raise ErrorSintaxis(f"Falta el cuerpo de la función «{nombre}»", inicio)
         self._cerrar_bloque("funcion", inicio)
         return Funcion(nombre, parametros, cuerpo, inicio)
 
@@ -472,6 +503,8 @@ class Parser:
                     break
             self._esperar_op("]")
             return Lista(elementos, tok.linea)
+        if tok.tipo == "FIN_ARCHIVO":
+            raise ErrorSintaxis("Aquí falta algo: la expresión está incompleta", tok.linea)
         raise ErrorSintaxis(
             f"No entiendo «{tok.valor or tok.tipo}» en una expresión", tok.linea
         )

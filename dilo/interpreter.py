@@ -34,6 +34,19 @@ from .parser import (
     Variable,
 )
 
+# Nodos que son expresiones y pueden aparecer como sentencia suelta.
+_NODOS_EXPRESION = (
+    Numero,
+    Texto,
+    Booleano,
+    Lista,
+    Variable,
+    Llamada,
+    Binaria,
+    Unaria,
+    Indexacion,
+)
+
 
 @dataclass
 class FuncionDef:
@@ -116,6 +129,20 @@ def _igual(izq, der) -> bool:
     return izq == der
 
 
+def _distancia_edicion(a: str, b: str) -> int:
+    """Distancia de Levenshtein (sin dependencias), para sugerir nombres."""
+    if a == b:
+        return 0
+    previo = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        actual = [i]
+        for j, cb in enumerate(b, 1):
+            costo = 0 if ca == cb else 1
+            actual.append(min(previo[j] + 1, actual[j - 1] + 1, previo[j - 1] + costo))
+        previo = actual
+    return previo[-1]
+
+
 class Interprete:
     def __init__(self, salida=None):
         self.global_ = Entorno()
@@ -167,12 +194,17 @@ class Interprete:
             raise ErrorTipo(f"«{nombre}» necesita exactamente un texto", linea)
 
     # --- ejecutar ----------------------------------------------------
-    def ejecutar(self, programa: Programa) -> None:
+    def ejecutar(self, programa: Programa):
+        """Ejecuta el programa. Devuelve el valor de la última expresión suelta."""
+        ultimo = None
         try:
             for sentencia in programa.sentencias:
-                self._ejecutar(sentencia, self.global_)
+                valor = self._ejecutar(sentencia, self.global_)
+                if valor is not None:
+                    ultimo = valor
         except Retorno:
             raise ErrorEjecucion("«devolver» solo funciona dentro de una función") from None
+        return ultimo
 
     def _ejecutar(self, nodo, entorno: Entorno) -> None:
         if isinstance(nodo, Asignacion):
@@ -247,6 +279,8 @@ class Interprete:
         if isinstance(nodo, Devolver):
             valor = self._evaluar(nodo.expresion, entorno) if nodo.expresion is not None else None
             raise Retorno(valor)
+        if isinstance(nodo, _NODOS_EXPRESION):
+            return self._evaluar(nodo, entorno)
         raise ErrorEjecucion(f"No sé ejecutar «{type(nodo).__name__}»")
 
     # --- llamadas ----------------------------------------------------
@@ -254,7 +288,9 @@ class Interprete:
         try:
             objetivo = self.global_.obtener(nombre)
         except VariableNoDefinida:
-            raise ErrorEjecucion(f"No conozco la función «{nombre}»", linea) from None
+            raise ErrorEjecucion(
+                self._mensaje_nombre_desconocido(nombre, self.global_, "función"), linea
+            ) from None
         if isinstance(objetivo, FuncionDef):
             return self._ejecutar_funcion(objetivo, argumentos, linea)
         if callable(objetivo):
@@ -292,7 +328,10 @@ class Interprete:
             try:
                 return entorno.obtener(nodo.nombre)
             except VariableNoDefinida:
-                raise VariableNoDefinida(nodo.nombre, nodo.linea) from None
+                raise ErrorEjecucion(
+                    self._mensaje_nombre_desconocido(nodo.nombre, entorno, "variable"),
+                    nodo.linea,
+                ) from None
         if isinstance(nodo, Indexacion):
             objeto = self._evaluar(nodo.objeto, entorno)
             indice = self._evaluar(nodo.indice, entorno)
@@ -405,3 +444,27 @@ class Interprete:
                 linea,
             )
         objeto[indice] = valor
+
+    # --- nombres desconocidos con sugerencia -------------------------
+    def _mensaje_nombre_desconocido(self, nombre: str, entorno: Entorno, tipo: str) -> str:
+        mensaje = f"No conozco la {tipo} «{nombre}»"
+        sugerencia = self._sugerir_nombre(nombre, entorno)
+        if sugerencia is not None:
+            mensaje += f". ¿Quisiste decir «{sugerencia}»?"
+        return mensaje
+
+    def _sugerir_nombre(self, nombre: str, entorno: Entorno):
+        candidatos: set = set()
+        actual = entorno
+        while actual is not None:
+            candidatos.update(actual.valores)
+            actual = actual.padre
+        mejor = None
+        mejor_d = None
+        for candidato in sorted(candidatos):
+            d = _distancia_edicion(nombre, candidato)
+            if mejor_d is None or d < mejor_d:
+                mejor, mejor_d = candidato, d
+        if mejor is not None and mejor_d <= 2 and mejor_d < max(len(nombre), len(mejor)):
+            return mejor
+        return None

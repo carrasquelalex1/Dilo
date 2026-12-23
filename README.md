@@ -27,6 +27,9 @@ fin
   `es diferente de`, `es mayor o igual que`… (también `>`, `<`, `>=`, `<=`, `==`, `!=`).
 - 🐞 **Errores en español con número de línea**:
   `✗ No conozco la variable «caso» (línea 3)`.
+- 🩺 **Diagnósticos que ayudan**: sugerencias cuando te equivocas de nombre
+  (`✗ No conozco la variable «csao». ¿Quisiste decir «caso»?`), el fragmento del
+  código marcado cuando ejecutas un archivo, y bloques vacíos detectados al instante.
 - 🪶 **Cero dependencias**: solo Python 3.10+.
 
 ## Instalación
@@ -56,8 +59,11 @@ En el REPL puedes escribir bloques en varias líneas (te preguntará con `...`
 hasta que cierres con `fin`) o todo en una sola línea:
 
 ```
-dilo> si 20 es mayor que 19 entonces decir "mayor" fin
-mayor
+dilo> sea caso = 20
+dilo> 20 + 2
+22
+dilo> decir csao
+✗ No conozco la variable «csao». ¿Quisiste decir «caso»? (línea 1)
 dilo> salir
 ```
 

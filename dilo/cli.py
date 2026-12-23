@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .errores import ErrorDilo
-from .interpreter import Interprete
+from .interpreter import Interprete, _a_texto
 from .lexer import normalizar, tokenizar
 from .parser import parsear
 
@@ -25,9 +25,26 @@ def _ejecutar_archivo(ruta: str) -> int:
     try:
         interprete.ejecutar(parsear(fuente))
     except ErrorDilo as error:
-        print(f"✗ {error}", file=sys.stderr)
+        _mostrar_error(fuente, error)
         return 1
     return 0
+
+
+def _mostrar_error(fuente: str, error: ErrorDilo) -> None:
+    """Muestra el error y, si hay línea, el fragmento del código con un marcador."""
+    print(f"✗ {error}", file=sys.stderr)
+    if error.linea is None:
+        return
+    lineas = fuente.splitlines()
+    if not (1 <= error.linea <= len(lineas)):
+        return
+    texto = lineas[error.linea - 1]
+    sangria = len(texto) - len(texto.lstrip())
+    cuerpo = texto.strip()[:60]
+    prefijo = "  " + str(error.linea) + " | "
+    print(prefijo + texto, file=sys.stderr)
+    marcador = " " * sangria + "^" * max(1, len(cuerpo))
+    print(" " * len(prefijo) + marcador, file=sys.stderr)
 
 
 def _falta_fin(fuente: str) -> bool:
@@ -66,8 +83,10 @@ def _repl() -> int:
         buffer.append(linea)
         fuente = "\n".join(buffer)
         try:
-            interprete.ejecutar(parsear(fuente))
+            valor = interprete.ejecutar(parsear(fuente))
             buffer = []
+            if valor is not None:
+                print(_a_texto(valor))
         except ErrorDilo as error:
             if _falta_fin(fuente):
                 continue  # bloque sin cerrar: seguir leyendo líneas

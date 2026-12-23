@@ -164,6 +164,54 @@ class TestDilo(unittest.TestCase):
             ejecutar("para cada x en 5 hacer decir x fin")
         self.assertIn("para cada", str(ctx.exception))
 
+    # --- v0.2.1: robustez y diagnósticos -----------------------------
+    def test_llamada_como_sentencia(self):
+        codigo = 'sea funcion saludar() decir "hola" fin\nsaludar()'
+        self.assertEqual(ejecutar(codigo), "hola\n")
+
+    def test_ejecutar_devuelve_ultima_expresion(self):
+        interprete = Interprete(salida=io.StringIO())
+        valor = interprete.ejecutar(parsear("sea x = 4\nx * 2"))
+        self.assertEqual(valor, 8)
+
+    def test_sugerencia_de_variable(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea caso = 20\ndecir csao")
+        self.assertIn("¿Quisiste decir «caso»?", str(ctx.exception))
+
+    def test_sugerencia_de_funcion(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea funcion doble(n) devolver n * 2 fin\ndecir dobble(2)")
+        self.assertIn("¿Quisiste decir «doble»?", str(ctx.exception))
+
+    def test_bloque_vacio_si(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("si verdadero entonces fin")
+        self.assertIn("Falta el cuerpo", str(ctx.exception))
+
+    def test_bloque_vacio_repetir(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("repetir 2 veces hacer fin")
+        self.assertIn("Falta el cuerpo", str(ctx.exception))
+
+    def test_bloque_vacio_funcion(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea funcion vacia() fin")
+        self.assertIn("Falta el cuerpo", str(ctx.exception))
+
+    def test_expresion_incompleta(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("decir")
+        self.assertIn("incompleta", str(ctx.exception))
+
+    def test_lista_anidada(self):
+        self.assertEqual(ejecutar("sea m = [[1, 2], [3, 4]]\ndecir m[1][0]"), "3\n")
+
+    def test_expresion_suelta_como_sentencia(self):
+        interprete = Interprete(salida=io.StringIO())
+        valor = interprete.ejecutar(parsear("20 + 2"))
+        self.assertEqual(valor, 22)
+
 
 if __name__ == "__main__":
     unittest.main()
