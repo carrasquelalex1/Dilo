@@ -511,6 +511,49 @@ class TestDilo(unittest.TestCase):
             ejecutar('sea constante d = {"a": 1}\nd["a"] = 2')
         self.assertIn("constante", str(ctx.exception))
 
+    # --- v0.3.1: cierres «fin si» y variable «es» ---------------------
+    def test_fin_si_misma_linea(self):
+        self.assertEqual(ejecutar('si 1 < 2 entonces decir "x" fin si'), "x\n")
+
+    def test_fin_mientras(self):
+        codigo = "sea i = 0\nmientras i < 2 hacer decir i i = i + 1 fin mientras"
+        self.assertEqual(ejecutar(codigo), "0\n1\n")
+
+    def test_fin_funcion(self):
+        codigo = "sea funcion f() devolver 1 fin funcion\ndecir f()"
+        self.assertEqual(ejecutar(codigo), "1\n")
+
+    def test_fin_para_y_fin_repetir(self):
+        self.assertEqual(
+            ejecutar('para cada n en [1] hacer decir n fin para'), "1\n"
+        )
+        self.assertEqual(
+            ejecutar('repetir 1 veces hacer decir "x" fin repetir'), "x\n"
+        )
+
+    def test_fin_no_confunde_nuevo_si_en_otro_renglon(self):
+        codigo = (
+            "si 1 < 2 entonces\n"
+            "    decir \"a\"\n"
+            "fin\n"
+            "si 2 < 3 entonces\n"
+            "    decir \"b\"\n"
+            "fin"
+        )
+        self.assertEqual(ejecutar(codigo), "a\nb\n")
+
+    def test_sino_con_fin_si(self):
+        codigo = 'si falso entonces decir "a" sino decir "b" fin si'
+        self.assertEqual(ejecutar(codigo), "b\n")
+
+    def test_variable_llamada_es(self):
+        self.assertEqual(ejecutar("sea es = 1\ndecir es + 1"), "2\n")
+
+    def test_es_solo_con_operando_sigue_diendo_mensaje(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea x = 5\nsi x es 5 entonces decir \"ok\" fin")
+        self.assertIn("comparación", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

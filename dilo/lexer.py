@@ -187,6 +187,17 @@ def _unir_comparaciones(tokens: list[Token]) -> list[Token]:
                     largo_usado = largo
                     break
             if frase_encontrada is None:
+                siguiente = tokens[i + 1] if i + 1 < len(tokens) else None
+                parece_operando = siguiente is not None and (
+                    siguiente.tipo in ("NOMBRE", "NUMERO", "TEXTO")
+                    or siguiente.tipo
+                    in ("PALABRA:verdadero", "PALABRA:falso", "PALABRA:no")
+                    or (siguiente.tipo == "OP" and siguiente.valor in ("(", "[", "-"))
+                )
+                if not parece_operando:
+                    resultado.append(tok)  # «es» como nombre de variable
+                    i += 1
+                    continue
                 raise ErrorSintaxis(
                     "No entiendo «es» solo. Usa una comparación como "
                     "«es mayor que», «es igual a» o «es diferente de».",

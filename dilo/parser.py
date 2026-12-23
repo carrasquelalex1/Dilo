@@ -6,11 +6,11 @@ Gramática (simplificada):
     sentencia   := ("sea" | "variable") ["constante"] ("funcion" ... | NOMBRE "=" expresion)
                  | NOMBRE "=" expresion                    (reasignación)
                  | expresion-indexable "=" expresion       (asignación a posición de lista)
-                 | "si" o "entonces" bloque ["sino" bloque] "fin" ["si"]
-                 | "mientras" o "hacer" bloque "fin" ["mientras"]
-                 | "para" "cada" NOMBRE "en" o "hacer" bloque "fin" ["para"]
-                 | "repetir" o "veces" "hacer" bloque "fin" ["repetir"]
-                 | "funcion" NOMBRE "(" [NOMBRE {"," NOMBRE}] ")" bloque "fin" ["funcion"]
+                 | "si" o "entonces" bloque ["sino" bloque] "fin" ["si" en la misma línea]
+                 | "mientras" o "hacer" bloque "fin" ["mientras" en la misma línea]
+                 | "para" "cada" NOMBRE "en" o "hacer" bloque "fin" ["para" en la misma línea]
+                 | "repetir" o "veces" "hacer" bloque "fin" ["repetir" en la misma línea]
+                 | "funcion" NOMBRE "(" [NOMBRE {"," NOMBRE}] ")" bloque "fin" ["funcion" en la misma línea]
                  | "devolver" [o]
                  | "decir" o
                  | "romper"
@@ -446,9 +446,15 @@ class Parser:
     def _cerrar_bloque(self, palabra: str, linea_inicio: int):
         if self._tipo() != "PALABRA:fin":
             raise ErrorSintaxis("Falta «fin» para cerrar el bloque", linea_inicio)
-        self._comer()
-        # acepta «fin si», «fin mientras», «fin funcion» (opcional)
-        if self._tipo() == "NOMBRE" and normalizar(self._valor()) == palabra:
+        tok_fin = self._comer()
+        # «fin si», «fin mientras», «fin funcion»… (opcional). Solo si la palabra
+        # está en la MISMA línea del «fin»: si estuviera en otro renglón sería
+        # el inicio de una nueva sentencia (ej. otro «si»).
+        siguiente = self._actual()
+        if siguiente.linea == tok_fin.linea and (
+            siguiente.tipo == "PALABRA:" + palabra
+            or (siguiente.tipo == "NOMBRE" and normalizar(siguiente.valor) == palabra)
+        ):
             self._comer()
 
     # --- expresiones ------------------------------------------------
