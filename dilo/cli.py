@@ -1,0 +1,100 @@
+"""CLI de Dilo: `dilo run archivo.dilo`, `dilo repl`, `dilo archivo.dilo`."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import __version__
+from .errores import ErrorDilo
+from .interpreter import Interprete
+from .lexer import normalizar, tokenizar
+from .parser import parsear
+
+SALIR = {"salir", "adios", "adeios", "chao", "hasta_luego", "exit", "quit"}
+
+
+def _ejecutar_archivo(ruta: str) -> int:
+    archivo = Path(ruta)
+    if not archivo.exists():
+        print(f"✗ No encuentro el archivo «{ruta}»", file=sys.stderr)
+        return 1
+    fuente = archivo.read_text(encoding="utf-8")
+    interprete = Interprete()
+    try:
+        interprete.ejecutar(parsear(fuente))
+    except ErrorDilo as error:
+        print(f"✗ {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _falta_fin(fuente: str) -> bool:
+    """¿El fragmento abre bloques (si/mientras/funcion) sin cerrar con «fin»?"""
+    try:
+        tokens = tokenizar(fuente)
+    except ErrorDilo:
+        return False
+    apertura = sum(
+        1
+        for t in tokens
+        if t.tipo in ("PALABRA:si", "PALABRA:mientras", "PALABRA:funcion")
+    )
+    cierre = sum(1 for t in tokens if t.tipo == "PALABRA:fin")
+    return apertura > cierre
+
+
+def _repl() -> int:
+    print(f"Dilo {__version__} — escribe «salir» para terminar")
+    interprete = Interprete()
+    buffer: list[str] = []
+    while True:
+        try:
+            linea = input("dilo> " if not buffer else "   ... ")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not buffer and normalizar(linea.strip()) in SALIR:
+            break
+        buffer.append(linea)
+        fuente = "\n".join(buffer)
+        try:
+            interprete.ejecutar(parsear(fuente))
+            buffer = []
+        except ErrorDilo as error:
+            if _falta_fin(fuente):
+                continue  # bloque sin cerrar: seguir leyendo líneas
+            print(f"✗ {error}")
+            buffer = []
+        except Exception as error:  # noqa: BLE001
+            print(f"✗ Error inesperado: {error}")
+            buffer = []
+    return 0
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # Sin subcomando: si el primer argumento es un archivo, ejecútalo.
+    if argv and argv[0] not in ("run", "repl", "--version", "-h", "--help"):
+        return _ejecutar_archivo(argv[0])
+
+    parser = argparse.ArgumentParser(
+        prog="dilo", description="Dilo — programa en lenguaje natural español"
+    )
+    parser.add_argument("--version", action="version", version=f"Dilo {__version__}")
+    subparsers = parser.add_subparsers(dest="comando")
+    run = subparsers.add_parser("run", help="ejecuta un archivo .dilo")
+    run.add_argument("archivo")
+    subparsers.add_parser("repl", help="intérprete interactivo")
+
+    args = parser.parse_args(argv)
+    if args.comando == "run":
+        return _ejecutar_archivo(args.archivo)
+    if args.comando == "repl":
+        return _repl()
+    return _repl()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,9 @@
+# Cuenta del 1 al 5 con «mientras»
+sea cuenta = 1
+
+mientras cuenta <= 5 hacer
+    decir cuenta
+    cuenta = cuenta + 1
+fin
+
+decir "listo"

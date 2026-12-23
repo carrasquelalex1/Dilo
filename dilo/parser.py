@@ -1,0 +1,375 @@
+"""Analizador sintáctico de Dilo: tokens → AST.
+
+Gramática v0 (simplificada):
+
+    programa    := sentencia*
+    sentencia   := "sea" NOMBRE "=" expresion
+                 | NOMBRE "=" expresion            (asignación)
+                 | "si" expresion "entonces" sentencias ["sino" sentencias] "fin" ["si"]
+                 | "mientras" expresion "hacer" sentencias "fin" ["mientras"]
+                 | "funcion" NOMBRE "(" [NOMBRE {"," NOMBRE}] ")" sentencias "fin" ["funcion"]
+                 | "devolver" [expresion]
+                 | "decir" expresion
+                 | expresion
+    expresion   := o
+    o           := y ("o" y)*
+    y           := no ("y" no)*
+    no          := "no" no | comparacion
+    comparacion := suma ((COMPARACION | "=" | "==" | "!=" | ">" | ">=" | "<" | "<=") suma)*
+    suma        := producto (("+" | "-") producto)*
+    producto    := unario (("*" | "/") unario)*
+    unario      := "-" unario | primario
+    primario    := NUMERO | TEXTO | "verdadero" | "falso"
+                 | NOMBRE [ "(" [expresion {"," expresion}] ")" ]
+                 | "(" o ")"
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .errores import ErrorSintaxis
+from .lexer import normalizar, tokenizar
+
+
+@dataclass
+class Numero:
+    valor: float
+
+
+@dataclass
+class Texto:
+    valor: str
+
+
+@dataclass
+class Booleano:
+    valor: bool
+
+
+@dataclass
+class Variable:
+    nombre: str
+    linea: int
+
+
+@dataclass
+class Asignacion:
+    nombre: str
+    expresion: object
+    linea: int
+
+
+@dataclass
+class Binaria:
+    operador: str
+    izquierda: object
+    derecha: object
+    linea: int
+
+
+@dataclass
+class Unaria:
+    operador: str
+    expresion: object
+    linea: int
+
+
+@dataclass
+class Llamada:
+    nombre: str
+    argumentos: list
+    linea: int
+
+
+@dataclass
+class Decir:
+    expresion: object
+    linea: int
+
+
+@dataclass
+class Si:
+    condicion: object
+    entonces: list
+    sino: list | None
+    linea: int
+
+
+@dataclass
+class Mientras:
+    condicion: object
+    cuerpo: list
+    linea: int
+
+
+@dataclass
+class Funcion:
+    nombre: str
+    parametros: list
+    cuerpo: list
+    linea: int
+
+
+@dataclass
+class Devolver:
+    expresion: object | None
+    linea: int
+
+
+@dataclass
+class Programa:
+    sentencias: list
+
+
+_OPS_COMPARACION = {
+    "==": "==",
+    "=": "==",
+    "!=": "!=",
+    ">": ">",
+    ">=": ">=",
+    "<": "<",
+    "<=": "<=",
+}
+
+_COMPARACIONES = {"eq": "==", "ne": "!=", "gt": ">", "lt": "<", "ge": ">=", "le": "<="}
+
+
+class Parser:
+    def __init__(self, tokens: list):
+        self.tokens = tokens
+        self.pos = 0
+
+    # --- utilidades -------------------------------------------------
+    def _actual(self):
+        return self.tokens[self.pos]
+
+    def _tipo(self) -> str:
+        return self.tokens[self.pos].tipo
+
+    def _valor(self) -> str:
+        return self.tokens[self.pos].valor
+
+    def _comer(self):
+        tok = self._actual()
+        self.pos += 1
+        return tok
+
+    def _esperar_op(self, valor: str):
+        tok = self._actual()
+        if tok.tipo != "OP" or tok.valor != valor:
+            raise ErrorSintaxis(
+                f"Esperaba «{valor}» pero encontré «{tok.valor or tok.tipo}»", tok.linea
+            )
+        self._comer()
+
+    def _esperar_palabra(self, valor: str):
+        tok = self._actual()
+        objetivo = "PALABRA:" + normalizar(valor)
+        if tok.tipo != objetivo:
+            raise ErrorSintaxis(
+                f"Esperaba «{valor}» pero encontré «{tok.valor or tok.tipo}»", tok.linea
+            )
+        self._comer()
+
+    def _nombre_variable(self) -> str:
+        tok = self._actual()
+        if tok.tipo != "NOMBRE":
+            raise ErrorSintaxis(
+                f"Esperaba un nombre de variable pero encontré «{tok.valor or tok.tipo}»",
+                tok.linea,
+            )
+        self._comer()
+        return tok.valor
+
+    # --- programa ---------------------------------------------------
+    def analizar(self) -> Programa:
+        sentencias = []
+        while self._tipo() != "FIN_ARCHIVO":
+            sentencias.append(self._sentencia())
+        return Programa(sentencias)
+
+    def _sentencia(self):
+        tok = self._actual()
+        tipo = tok.tipo
+        if tipo == "PALABRA:sea":
+            self._comer()
+            nombre = self._nombre_variable()
+            self._esperar_op("=")
+            return Asignacion(nombre, self._expresion(), tok.linea)
+        if tipo == "PALABRA:si":
+            return self._si()
+        if tipo == "PALABRA:mientras":
+            return self._mientras()
+        if tipo == "PALABRA:funcion":
+            return self._funcion()
+        if tipo == "PALABRA:devolver":
+            self._comer()
+            if self._tipo() in ("PALABRA:fin", "PALABRA:sino", "FIN_ARCHIVO"):
+                return Devolver(None, tok.linea)
+            return Devolver(self._expresion(), tok.linea)
+        if tipo == "PALABRA:decir":
+            self._comer()
+            return Decir(self._expresion(), tok.linea)
+        if tipo == "NOMBRE":
+            siguiente = self.tokens[self.pos + 1]
+            if siguiente.tipo == "OP" and siguiente.valor == "=":
+                nombre = self._comer().valor
+                self._comer()  # el "="
+                return Asignacion(nombre, self._expresion(), tok.linea)
+            return self._expresion()
+        raise ErrorSintaxis(f"No entiendo «{tok.valor or tok.tipo}» aquí", tok.linea)
+
+    def _si(self):
+        tok = self._comer()  # si
+        condicion = self._expresion()
+        self._esperar_palabra("entonces")
+        entonces = self._bloque(tok.linea)
+        sino = None
+        if self._tipo() == "PALABRA:sino":
+            self._comer()
+            sino = self._bloque(tok.linea)
+        self._cerrar_bloque("si", tok.linea)
+        return Si(condicion, entonces, sino, tok.linea)
+
+    def _mientras(self):
+        tok = self._comer()  # mientras
+        condicion = self._expresion()
+        self._esperar_palabra("hacer")
+        cuerpo = self._bloque(tok.linea)
+        self._cerrar_bloque("mientras", tok.linea)
+        return Mientras(condicion, cuerpo, tok.linea)
+
+    def _funcion(self):
+        tok = self._comer()  # funcion
+        nombre = self._nombre_variable()
+        self._esperar_op("(")
+        parametros = []
+        if self._tipo() != "OP" or self._valor() != ")":
+            while True:
+                parametros.append(self._nombre_variable())
+                if self._tipo() == "OP" and self._valor() == ",":
+                    self._comer()
+                    continue
+                break
+        self._esperar_op(")")
+        cuerpo = self._bloque(tok.linea)
+        self._cerrar_bloque("funcion", tok.linea)
+        return Funcion(nombre, parametros, cuerpo, tok.linea)
+
+    def _bloque(self, linea_inicio: int) -> list:
+        sentencias = []
+        while self._tipo() not in ("PALABRA:sino", "PALABRA:fin", "FIN_ARCHIVO"):
+            sentencias.append(self._sentencia())
+        if self._tipo() == "FIN_ARCHIVO":
+            raise ErrorSintaxis("Falta «fin» para cerrar el bloque", linea_inicio)
+        return sentencias
+
+    def _cerrar_bloque(self, palabra: str, linea_inicio: int):
+        if self._tipo() != "PALABRA:fin":
+            raise ErrorSintaxis("Falta «fin» para cerrar el bloque", linea_inicio)
+        self._comer()
+        # acepta «fin si», «fin mientras», «fin funcion» (opcional)
+        if self._tipo() == "NOMBRE" and normalizar(self._valor()) == palabra:
+            self._comer()
+
+    # --- expresiones ------------------------------------------------
+    def _expresion(self):
+        return self._o()
+
+    def _o(self):
+        izq = self._y()
+        while self._tipo() == "PALABRA:o":
+            tok = self._comer()
+            izq = Binaria("o", izq, self._y(), tok.linea)
+        return izq
+
+    def _y(self):
+        izq = self._no()
+        while self._tipo() == "PALABRA:y":
+            tok = self._comer()
+            izq = Binaria("y", izq, self._no(), tok.linea)
+        return izq
+
+    def _no(self):
+        if self._tipo() == "PALABRA:no":
+            tok = self._comer()
+            return Unaria("no", self._no(), tok.linea)
+        return self._comparacion()
+
+    def _comparacion(self):
+        izq = self._suma()
+        while True:
+            tok = self._actual()
+            if tok.tipo == "COMPARACION":
+                self._comer()
+                izq = Binaria(_COMPARACIONES[tok.valor], izq, self._suma(), tok.linea)
+            elif tok.tipo == "OP" and tok.valor in _OPS_COMPARACION:
+                self._comer()
+                izq = Binaria(_OPS_COMPARACION[tok.valor], izq, self._suma(), tok.linea)
+            else:
+                break
+        return izq
+
+    def _suma(self):
+        izq = self._producto()
+        while self._tipo() == "OP" and self._valor() in ("+", "-"):
+            tok = self._comer()
+            izq = Binaria(tok.valor, izq, self._producto(), tok.linea)
+        return izq
+
+    def _producto(self):
+        izq = self._unario()
+        while self._tipo() == "OP" and self._valor() in ("*", "/"):
+            tok = self._comer()
+            izq = Binaria(tok.valor, izq, self._unario(), tok.linea)
+        return izq
+
+    def _unario(self):
+        if self._tipo() == "OP" and self._valor() == "-":
+            tok = self._comer()
+            return Unaria("-", self._unario(), tok.linea)
+        return self._primario()
+
+    def _primario(self):
+        tok = self._actual()
+        if tok.tipo == "NUMERO":
+            self._comer()
+            valor = float(tok.valor) if "." in tok.valor else int(tok.valor)
+            return Numero(valor)
+        if tok.tipo == "TEXTO":
+            self._comer()
+            return Texto(tok.valor)
+        if tok.tipo == "PALABRA:verdadero":
+            self._comer()
+            return Booleano(True)
+        if tok.tipo == "PALABRA:falso":
+            self._comer()
+            return Booleano(False)
+        if tok.tipo == "NOMBRE":
+            self._comer()
+            if self._tipo() == "OP" and self._valor() == "(":
+                self._comer()
+                argumentos = []
+                if self._tipo() != "OP" or self._valor() != ")":
+                    while True:
+                        argumentos.append(self._expresion())
+                        if self._tipo() == "OP" and self._valor() == ",":
+                            self._comer()
+                            continue
+                        break
+                self._esperar_op(")")
+                return Llamada(tok.valor, argumentos, tok.linea)
+            return Variable(tok.valor, tok.linea)
+        if tok.tipo == "OP" and tok.valor == "(":
+            self._comer()
+            expresion = self._expresion()
+            self._esperar_op(")")
+            return expresion
+        raise ErrorSintaxis(
+            f"No entiendo «{tok.valor or tok.tipo}» en una expresión", tok.linea
+        )
+
+
+def parsear(fuente: str) -> Programa:
+    return Parser(tokenizar(fuente)).analizar()

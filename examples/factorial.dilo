@@ -1,0 +1,10 @@
+# Factorial con recursión
+funcion factorial(n)
+    si n <= 1 entonces
+        devolver 1
+    fin
+    devolver n * factorial(n - 1)
+fin
+
+decir "5! ="
+decir factorial(5)
