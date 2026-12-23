@@ -1,0 +1,11 @@
+# Rebanadas: pedazos de textos y listas
+sea saludo = "hola mundo"
+
+decir saludo[0:4]
+decir saludo[:4]
+decir saludo[5:]
+decir saludo[:]
+
+sea numeros = [10, 20, 30, 40, 50]
+decir numeros[1:4]
+decir numeros[:2]

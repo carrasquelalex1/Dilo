@@ -53,6 +53,8 @@ PALABRAS_RESERVADAS = {
     "no": "PALABRA:no",
     "verdadero": "PALABRA:verdadero",
     "falso": "PALABRA:falso",
+    "romper": "PALABRA:romper",
+    "continuar": "PALABRA:continuar",
 }
 
 # Frases de comparación en español (sin tildes, en minúsculas).
@@ -81,7 +83,11 @@ FRASES_COMPARACION = {
     "es menos": "lt",
 }
 
-_OPERADORES = ("==", "!=", ">=", "<=", "=", ">", "<", "+", "-", "*", "/", "(", ")", "[", "]", ",")
+_OPERADORES = (
+    "==", "!=", ">=", "<=",
+    "=", ">", "<", "+", "-", "*", "/",
+    "(", ")", "[", "]", "{", "}", ":", ",",
+)
 
 _NUMERO = re.compile(r"\d+(?:\.\d+)?")
 

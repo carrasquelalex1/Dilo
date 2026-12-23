@@ -13,6 +13,8 @@ Gramática (simplificada):
                  | "funcion" NOMBRE "(" [NOMBRE {"," NOMBRE}] ")" bloque "fin" ["funcion"]
                  | "devolver" [o]
                  | "decir" o
+                 | "romper"
+                 | "continuar"
                  | o
     o           := y ("o" y)*
     y           := no ("y" no)*
@@ -21,11 +23,12 @@ Gramática (simplificada):
     suma        := producto (("+" | "-") producto)*
     producto    := unario (("*" | "/") unario)*
     unario      := "-" unario | postfijo
-    postfijo    := primario ("[" o "]")*
+    postfijo    := primario ("[" o "]" | "[" [o] ":" [o] "]")*
     primario    := NUMERO | TEXTO | "verdadero" | "falso"
                  | NOMBRE [ "(" [o {"," o}] ")" ]
                  | "(" o ")"
                  | "[" [o {"," o}] "]"
+                 | "{" [o ":" o {"," o ":" o}] "}"
 """
 
 from __future__ import annotations
@@ -138,6 +141,20 @@ class Lista:
 
 
 @dataclass
+class Diccionario:
+    pares: list  # [(clave, valor), …]
+    linea: int
+
+
+@dataclass
+class Rebanada:
+    objeto: object
+    inicio: object | None
+    fin: object | None
+    linea: int
+
+
+@dataclass
 class Indexacion:
     objeto: object
     indice: object
@@ -164,6 +181,16 @@ class ParaCada:
 class Repetir:
     veces: object
     cuerpo: list
+    linea: int
+
+
+@dataclass
+class Romper:
+    linea: int
+
+
+@dataclass
+class Continuar:
     linea: int
 
 
@@ -254,6 +281,12 @@ class Parser:
             return self._para_cada()
         if tipo == "PALABRA:repetir":
             return self._repetir()
+        if tipo == "PALABRA:romper":
+            self._comer()
+            return Romper(tok.linea)
+        if tipo == "PALABRA:continuar":
+            self._comer()
+            return Continuar(tok.linea)
         if tipo == "PALABRA:devolver":
             self._comer()
             if self._tipo() in ("PALABRA:fin", "PALABRA:sino", "FIN_ARCHIVO"):
@@ -264,9 +297,13 @@ class Parser:
             return Decir(self._expresion(), tok.linea)
         if tipo == "NOMBRE":
             return self._asignacion_o_expresion()
-        if tipo in ("NUMERO", "TEXTO") or (
-            tipo == "OP" and tok.valor in ("(", "[", "-")
-        ):
+        if tipo in (
+            "NUMERO",
+            "TEXTO",
+            "PALABRA:verdadero",
+            "PALABRA:falso",
+            "PALABRA:no",
+        ) or (tipo == "OP" and tok.valor in ("(", "[", "{", "-")):
             return self._expresion()
         raise ErrorSintaxis(f"No entiendo «{tok.valor or tok.tipo}» aquí", tok.linea)
 
@@ -299,6 +336,8 @@ class Parser:
                 return Asignacion(expr.nombre, valor, tok.linea)
             if isinstance(expr, Indexacion):
                 return AsignacionIndice(expr.objeto, expr.indice, valor, tok.linea)
+            if isinstance(expr, Rebanada):
+                raise ErrorSintaxis("No se puede asignar a una rebanada", tok.linea)
             raise ErrorSintaxis("No se puede asignar a esto", tok.linea)
         self.pos = guardar  # no era asignación: era una expresión suelta
         return self._expresion()
@@ -483,9 +522,29 @@ class Parser:
         expr = self._primario()
         while self._tipo() == "OP" and self._valor() == "[":
             tok = self._comer()  # [
-            indice = self._expresion()
+            inicio = None
+            fin = None
+            es_rebanada = False
+            if self._tipo() == "OP" and self._valor() == ":":
+                es_rebanada = True
+                self._comer()
+                if not (self._tipo() == "OP" and self._valor() == "]"):
+                    fin = self._expresion()
+            else:
+                primero = self._expresion()
+                if self._tipo() == "OP" and self._valor() == ":":
+                    es_rebanada = True
+                    self._comer()
+                    inicio = primero
+                    if not (self._tipo() == "OP" and self._valor() == "]"):
+                        fin = self._expresion()
+                else:
+                    inicio = primero
             self._esperar_op("]")
-            expr = Indexacion(expr, indice, tok.linea)
+            if es_rebanada:
+                expr = Rebanada(expr, inicio, fin, tok.linea)
+            else:
+                expr = Indexacion(expr, inicio, tok.linea)
         return expr
 
     def _primario(self):
@@ -535,6 +594,21 @@ class Parser:
                     break
             self._esperar_op("]")
             return Lista(elementos, tok.linea)
+        if tok.tipo == "OP" and tok.valor == "{":
+            self._comer()
+            pares = []
+            if self._tipo() != "OP" or self._valor() != "}":
+                while True:
+                    clave = self._expresion()
+                    self._esperar_op(":")
+                    valor = self._expresion()
+                    pares.append((clave, valor))
+                    if self._tipo() == "OP" and self._valor() == ",":
+                        self._comer()
+                        continue
+                    break
+            self._esperar_op("}")
+            return Diccionario(pares, tok.linea)
         if tok.tipo == "FIN_ARCHIVO":
             raise ErrorSintaxis("Aquí falta algo: la expresión está incompleta", tok.linea)
         raise ErrorSintaxis(

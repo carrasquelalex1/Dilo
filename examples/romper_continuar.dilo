@@ -1,0 +1,8 @@
+# romper sale del bucle; continuar salta a la siguiente vuelta
+para cada n en [1, 2, 3, 4, 5, 6] hacer
+    si n = 2 entonces continuar fin
+    si n = 5 entonces romper fin
+    decir n
+fin
+
+decir "listo"

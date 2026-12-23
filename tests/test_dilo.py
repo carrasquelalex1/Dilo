@@ -327,6 +327,190 @@ class TestDilo(unittest.TestCase):
             ejecutar("decir longiud([1])")
         self.assertIn("¿Quisiste decir «longitud»?", str(ctx.exception))
 
+    # --- v0.3: diccionarios, rebanadas, romper/continuar -------------
+    def test_diccionario_literal_y_decir(self):
+        self.assertEqual(
+            ejecutar('decir {"nombre": "Ana", "edad": 34}'),
+            '{"nombre": "Ana", "edad": 34}\n',
+        )
+
+    def test_diccionario_lectura_escritura(self):
+        codigo = (
+            'sea d = {"a": 1}\n'
+            'd["b"] = 2\n'
+            'd["a"] = 9\n'
+            'decir d["a"]\n'
+            'decir d["b"]'
+        )
+        self.assertEqual(ejecutar(codigo), "9\n2\n")
+
+    def test_diccionario_vacio(self):
+        self.assertEqual(ejecutar("sea d = {}\ndecir longitud(d)"), "0\n")
+
+    def test_diccionario_clave_inexistente(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir {"a": 1}["b"]')
+        self.assertIn("La clave «b» no está en el diccionario", str(ctx.exception))
+
+    def test_diccionario_clave_no_texto(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir {1: "uno"}')
+        self.assertIn("deben ser textos", str(ctx.exception))
+
+    def test_diccionario_indice_no_texto(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir {"a": 1}[0]')
+        self.assertIn("claves de un diccionario son textos", str(ctx.exception))
+
+    def test_longitud_diccionario(self):
+        self.assertEqual(ejecutar('decir longitud({"a": 1, "b": 2})'), "2\n")
+
+    def test_para_cada_diccionario(self):
+        self.assertEqual(
+            ejecutar('para cada k en {"x": 1, "y": 2} hacer decir k fin'),
+            "x\ny\n",
+        )
+
+    def test_claves_valores_tiene(self):
+        codigo = (
+            'sea d = {"a": 1, "b": 2}\n'
+            "decir claves(d)\n"
+            "decir valores(d)\n"
+            'decir tiene(d, "a")\n'
+            'decir tiene(d, "z")'
+        )
+        self.assertEqual(ejecutar(codigo), '["a", "b"]\n[1, 2]\nverdadero\nfalso\n')
+
+    def test_tiene_errores(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir tiene([1], "a")')
+        self.assertIn("diccionario", str(ctx.exception))
+
+    def test_igualdad_diccionarios_y_listas_estricta(self):
+        self.assertEqual(ejecutar('decir {"a": 1} = {"a": 1}'), "verdadero\n")
+        self.assertEqual(ejecutar('decir {"a": 1} = {"a": 2}'), "falso\n")
+        self.assertEqual(ejecutar("decir [verdadero] = [1]"), "falso\n")
+
+    def test_rebanada_texto(self):
+        self.assertEqual(ejecutar('decir "hola mundo"[0:4]'), "hola\n")
+        self.assertEqual(ejecutar('decir "hola mundo"[:4]'), "hola\n")
+        self.assertEqual(ejecutar('decir "hola mundo"[5:]'), "mundo\n")
+        self.assertEqual(ejecutar('decir "hola"[1:100]'), "ola\n")
+
+    def test_rebanada_lista(self):
+        self.assertEqual(ejecutar("decir [10, 20, 30, 40][1:3]"), "[20, 30]\n")
+
+    def test_rebanada_copia_no_alias(self):
+        codigo = (
+            "sea a = [1, 2, 3]\n"
+            "sea b = a[0:2]\n"
+            "b[0] = 9\n"
+            "decir a\n"
+            "decir b"
+        )
+        self.assertEqual(ejecutar(codigo), "[1, 2, 3]\n[9, 2]\n")
+
+    def test_rebanada_limite_negativo(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir "hola"[-1:]')
+        self.assertIn("negativos", str(ctx.exception))
+
+    def test_rebanada_limite_no_entero(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir "hola"[1.5:]')
+        self.assertIn("números enteros", str(ctx.exception))
+
+    def test_rebanada_no_rebanable(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("decir 5[0:1]")
+        self.assertIn("No se puede rebanar", str(ctx.exception))
+
+    def test_no_se_asigna_a_rebanada(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('sea t = "hola"\nt[0:2] = "x"')
+        self.assertIn("rebanada", str(ctx.exception))
+
+    def test_romper_en_mientras(self):
+        codigo = (
+            "sea n = 0\n"
+            "mientras verdadero hacer\n"
+            "  n = n + 1\n"
+            "  si n = 3 entonces romper fin\n"
+            "fin\n"
+            "decir n"
+        )
+        self.assertEqual(ejecutar(codigo), "3\n")
+
+    def test_romper_en_para_cada_y_repetir(self):
+        self.assertEqual(
+            ejecutar(
+                "para cada n en [1, 2, 3, 4] hacer "
+                "si n = 3 entonces romper fin decir n fin"
+            ),
+            "1\n2\n",
+        )
+        self.assertEqual(
+            ejecutar('repetir 5 veces hacer decir "x" romper fin'),
+            "x\n",
+        )
+
+    def test_continuar_en_para_cada(self):
+        codigo = (
+            "para cada n en [1, 2, 3, 4] hacer\n"
+            "  si n = 2 entonces continuar fin\n"
+            "  decir n\n"
+            "fin"
+        )
+        self.assertEqual(ejecutar(codigo), "1\n3\n4\n")
+
+    def test_continuar_en_mientras(self):
+        codigo = (
+            "sea i = 0\n"
+            "mientras i < 4 hacer\n"
+            "  i = i + 1\n"
+            "  si i = 2 entonces continuar fin\n"
+            "  decir i\n"
+            "fin"
+        )
+        self.assertEqual(ejecutar(codigo), "1\n3\n4\n")
+
+    def test_romper_solo_rompe_bucle_interno(self):
+        codigo = (
+            "para cada a en [1, 2] hacer\n"
+            "  para cada b en [1, 2, 3] hacer\n"
+            "    si b = 2 entonces romper fin\n"
+            "    decir a * 10 + b\n"
+            "  fin\n"
+            "fin"
+        )
+        self.assertEqual(ejecutar(codigo), "11\n21\n")
+
+    def test_romper_fuera_de_bucle(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("romper")
+        self.assertIn("solo funciona dentro de un bucle", str(ctx.exception))
+
+    def test_continuar_fuera_de_bucle(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("continuar")
+        self.assertIn("solo funciona dentro de un bucle", str(ctx.exception))
+
+    def test_romper_en_funcion_no_rompe_bucle_ajeno(self):
+        codigo = (
+            "sea funcion f() romper fin\n"
+            "mientras verdadero hacer\n"
+            "  f()\n"
+            "fin"
+        )
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar(codigo)
+        self.assertIn("solo funciona dentro de un bucle", str(ctx.exception))
+
+    def test_constante_diccionario_no_se_modifica(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('sea constante d = {"a": 1}\nd["a"] = 2')
+        self.assertIn("constante", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

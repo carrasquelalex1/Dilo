@@ -46,3 +46,19 @@ class Retorno(Exception):
     def __init__(self, valor):
         self.valor = valor
         super().__init__()
+
+
+class RomperBucle(Exception):
+    """Señal interna de `romper`."""
+
+    def __init__(self, linea: int | None = None):
+        self.linea = linea
+        super().__init__()
+
+
+class ContinuarBucle(Exception):
+    """Señal interna de `continuar`."""
+
+    def __init__(self, linea: int | None = None):
+        self.linea = linea
+        super().__init__()

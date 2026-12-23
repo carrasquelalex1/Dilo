@@ -6,10 +6,12 @@ import sys
 from dataclasses import dataclass
 
 from .errores import (
+    ContinuarBucle,
     ErrorDivision,
     ErrorEjecucion,
     ErrorTipo,
     Retorno,
+    RomperBucle,
     VariableNoDefinida,
 )
 from .parser import (
@@ -18,8 +20,10 @@ from .parser import (
     Binaria,
     Booleano,
     ComparacionEncadenada,
+    Continuar,
     Decir,
     Devolver,
+    Diccionario,
     Funcion,
     Indexacion,
     Llamada,
@@ -28,7 +32,9 @@ from .parser import (
     Numero,
     ParaCada,
     Programa,
+    Rebanada,
     Repetir,
+    Romper,
     Si,
     Texto,
     Unaria,
@@ -41,6 +47,8 @@ _NODOS_EXPRESION = (
     Texto,
     Booleano,
     Lista,
+    Diccionario,
+    Rebanada,
     Variable,
     Llamada,
     Binaria,
@@ -104,6 +112,8 @@ def tipo_de(valor) -> str:
         return "texto"
     if isinstance(valor, list):
         return "lista"
+    if isinstance(valor, dict):
+        return "diccionario"
     if isinstance(valor, FuncionDef):
         return f"función «{valor.nombre}»"
     return type(valor).__name__
@@ -120,6 +130,10 @@ def _a_texto(valor) -> str:
         return str(int(valor))
     if isinstance(valor, list):
         return "[" + ", ".join(_a_texto_elemento(e) for e in valor) + "]"
+    if isinstance(valor, dict):
+        return "{" + ", ".join(
+            f"{_a_texto_elemento(k)}: {_a_texto_elemento(v)}" for k, v in valor.items()
+        ) + "}"
     return str(valor)
 
 
@@ -143,6 +157,8 @@ def _verdadero(valor) -> bool:
         return valor != 0
     if isinstance(valor, str):
         return len(valor) > 0
+    if isinstance(valor, (list, dict)):
+        return len(valor) > 0
     return False
 
 
@@ -153,6 +169,10 @@ def _igual(izq, der) -> bool:
         return False
     if isinstance(izq, (int, float)) != isinstance(der, (int, float)):
         return False
+    if isinstance(izq, list) and isinstance(der, list):
+        return len(izq) == len(der) and all(_igual(a, b) for a, b in zip(izq, der))
+    if isinstance(izq, dict) and isinstance(der, dict):
+        return izq.keys() == der.keys() and all(_igual(izq[k], der[k]) for k in izq)
     return izq == der
 
 
@@ -183,9 +203,26 @@ class Interprete:
             if len(argumentos) != 1:
                 raise ErrorTipo("«longitud» necesita exactamente un argumento", linea)
             valor = argumentos[0]
-            if isinstance(valor, (str, list)):
+            if isinstance(valor, (str, list, dict)):
                 return len(valor)
-            raise ErrorTipo("«longitud» solo funciona con textos y listas", linea)
+            raise ErrorTipo(
+                "«longitud» solo funciona con textos, listas y diccionarios", linea
+            )
+
+        def claves(argumentos, linea):
+            return list(self._exigir_un_diccionario(argumentos, linea, "claves").keys())
+
+        def valores(argumentos, linea):
+            return list(
+                self._exigir_un_diccionario(argumentos, linea, "valores").values()
+            )
+
+        def tiene(argumentos, linea):
+            if len(argumentos) != 2 or not isinstance(argumentos[0], dict):
+                raise ErrorTipo("«tiene» necesita un diccionario y una clave", linea)
+            if not isinstance(argumentos[1], str):
+                raise ErrorTipo("Las claves de un diccionario son textos", linea)
+            return argumentos[1] in argumentos[0]
 
         def absoluto(argumentos, linea):
             self._exigir_un_numero(argumentos, linea, "absoluto")
@@ -204,6 +241,9 @@ class Interprete:
             return argumentos[0].lower()
 
         self.nativos["longitud"] = longitud
+        self.nativos["claves"] = claves
+        self.nativos["valores"] = valores
+        self.nativos["tiene"] = tiene
         self.nativos["absoluto"] = absoluto
         self.nativos["redondear"] = redondear
         self.nativos["mayusculas"] = mayusculas
@@ -221,6 +261,11 @@ class Interprete:
         if len(argumentos) != 1 or not isinstance(argumentos[0], str):
             raise ErrorTipo(f"«{nombre}» necesita exactamente un texto", linea)
 
+    def _exigir_un_diccionario(self, argumentos, linea, nombre):
+        if len(argumentos) != 1 or not isinstance(argumentos[0], dict):
+            raise ErrorTipo(f"«{nombre}» necesita exactamente un diccionario", linea)
+        return argumentos[0]
+
     # --- ejecutar ----------------------------------------------------
     def ejecutar(self, programa: Programa):
         """Ejecuta el programa. Devuelve el valor de la última expresión suelta."""
@@ -232,6 +277,14 @@ class Interprete:
                     ultimo = valor
         except Retorno:
             raise ErrorEjecucion("«devolver» solo funciona dentro de una función") from None
+        except RomperBucle as salto:
+            raise ErrorEjecucion(
+                "«romper» solo funciona dentro de un bucle", salto.linea
+            ) from None
+        except ContinuarBucle as salto:
+            raise ErrorEjecucion(
+                "«continuar» solo funciona dentro de un bucle", salto.linea
+            ) from None
         except RecursionError:
             raise ErrorEjecucion(
                 "Demasiada recursión (¿a tu función le falta el caso base?)"
@@ -280,8 +333,13 @@ class Interprete:
             return
         if isinstance(nodo, Mientras):
             while _verdadero(self._evaluar(nodo.condicion, entorno)):
-                for sentencia in nodo.cuerpo:
-                    self._ejecutar(sentencia, entorno)
+                try:
+                    for sentencia in nodo.cuerpo:
+                        self._ejecutar(sentencia, entorno)
+                except RomperBucle:
+                    break
+                except ContinuarBucle:
+                    continue
             return
         if isinstance(nodo, ParaCada):
             iterable = self._evaluar(nodo.iterable, entorno)
@@ -289,9 +347,12 @@ class Interprete:
                 elementos = list(iterable)
             elif isinstance(iterable, list):
                 elementos = iterable
+            elif isinstance(iterable, dict):
+                elementos = list(iterable.keys())
             else:
                 raise ErrorTipo(
-                    f"«para cada» necesita una lista o un texto, no {tipo_de(iterable)}",
+                    "«para cada» necesita una lista, un texto o un diccionario, "
+                    f"no {tipo_de(iterable)}",
                     nodo.linea,
                 )
             if entorno.es_constante(nodo.nombre):
@@ -301,8 +362,13 @@ class Interprete:
             for elemento in elementos:
                 entorno_iteration = Entorno(padre=entorno)
                 entorno_iteration.asignar(nodo.nombre, elemento)
-                for sentencia in nodo.cuerpo:
-                    self._ejecutar(sentencia, entorno_iteration)
+                try:
+                    for sentencia in nodo.cuerpo:
+                        self._ejecutar(sentencia, entorno_iteration)
+                except RomperBucle:
+                    break
+                except ContinuarBucle:
+                    continue
             return
         if isinstance(nodo, Repetir):
             veces = self._evaluar(nodo.veces, entorno)
@@ -313,9 +379,18 @@ class Interprete:
                     "«repetir» no puede tener un número negativo de veces", nodo.linea
                 )
             for _ in range(veces):
-                for sentencia in nodo.cuerpo:
-                    self._ejecutar(sentencia, entorno)
+                try:
+                    for sentencia in nodo.cuerpo:
+                        self._ejecutar(sentencia, entorno)
+                except RomperBucle:
+                    break
+                except ContinuarBucle:
+                    continue
             return
+        if isinstance(nodo, Romper):
+            raise RomperBucle(nodo.linea)
+        if isinstance(nodo, Continuar):
+            raise ContinuarBucle(nodo.linea)
         if isinstance(nodo, Funcion):
             if entorno.es_constante(nodo.nombre):
                 raise ErrorEjecucion(
@@ -370,6 +445,14 @@ class Interprete:
                 self._ejecutar(sentencia, entorno)
         except Retorno as retorno:
             return retorno.valor
+        except RomperBucle as salto:
+            raise ErrorEjecucion(
+                "«romper» solo funciona dentro de un bucle", salto.linea
+            ) from None
+        except ContinuarBucle as salto:
+            raise ErrorEjecucion(
+                "«continuar» solo funciona dentro de un bucle", salto.linea
+            ) from None
         return None
 
     # --- evaluar ----------------------------------------------------
@@ -382,6 +465,18 @@ class Interprete:
             return nodo.valor
         if isinstance(nodo, Lista):
             return [self._evaluar(e, entorno) for e in nodo.elementos]
+        if isinstance(nodo, Diccionario):
+            resultado = {}
+            for nodo_clave, nodo_valor in nodo.pares:
+                clave = self._evaluar(nodo_clave, entorno)
+                if not isinstance(clave, str):
+                    raise ErrorTipo(
+                        "Las claves de un diccionario deben ser textos, "
+                        f"no {tipo_de(clave)}",
+                        nodo.linea,
+                    )
+                resultado[clave] = self._evaluar(nodo_valor, entorno)
+            return resultado
         if isinstance(nodo, Variable):
             try:
                 return entorno.obtener(nodo.nombre)
@@ -394,6 +489,13 @@ class Interprete:
             objeto = self._evaluar(nodo.objeto, entorno)
             indice = self._evaluar(nodo.indice, entorno)
             return self._leer_indice(objeto, indice, nodo.linea)
+        if isinstance(nodo, Rebanada):
+            objeto = self._evaluar(nodo.objeto, entorno)
+            inicio = (
+                self._evaluar(nodo.inicio, entorno) if nodo.inicio is not None else None
+            )
+            fin = self._evaluar(nodo.fin, entorno) if nodo.fin is not None else None
+            return self._rebanar(objeto, inicio, fin, nodo.linea)
         if isinstance(nodo, Llamada):
             argumentos = [self._evaluar(a, entorno) for a in nodo.argumentos]
             return self._llamar(nodo.nombre, argumentos, nodo.linea, entorno)
@@ -497,6 +599,14 @@ class Interprete:
             )
 
     def _leer_indice(self, objeto, indice, linea: int):
+        if isinstance(objeto, dict):
+            if not isinstance(indice, str):
+                raise ErrorTipo("Las claves de un diccionario son textos", linea)
+            if indice not in objeto:
+                raise ErrorEjecucion(
+                    f"La clave «{indice}» no está en el diccionario", linea
+                )
+            return objeto[indice]
         if isinstance(indice, bool) or not isinstance(indice, int):
             raise ErrorTipo("El índice debe ser un número entero", linea)
         if isinstance(objeto, (list, str)):
@@ -510,6 +620,11 @@ class Interprete:
         raise ErrorTipo(f"No se puede indexar {tipo_de(objeto)}", linea)
 
     def _escribir_indice(self, objeto, indice, valor, linea: int) -> None:
+        if isinstance(objeto, dict):
+            if not isinstance(indice, str):
+                raise ErrorTipo("Las claves de un diccionario son textos", linea)
+            objeto[indice] = valor
+            return
         if isinstance(indice, bool) or not isinstance(indice, int):
             raise ErrorTipo("El índice debe ser un número entero", linea)
         if not isinstance(objeto, list):
@@ -524,6 +639,24 @@ class Interprete:
                 linea,
             )
         objeto[indice] = valor
+
+    def _rebanar(self, objeto, inicio, fin, linea: int):
+        if not isinstance(objeto, (str, list)):
+            raise ErrorTipo(f"No se puede rebanar {tipo_de(objeto)}", linea)
+        for limite in (inicio, fin):
+            if limite is not None and (
+                isinstance(limite, bool) or not isinstance(limite, int)
+            ):
+                raise ErrorTipo(
+                    "Los límites de una rebanada deben ser números enteros", linea
+                )
+        if (inicio is not None and inicio < 0) or (fin is not None and fin < 0):
+            raise ErrorEjecucion(
+                "Los límites de una rebanada no pueden ser negativos", linea
+            )
+        a = 0 if inicio is None else inicio
+        b = len(objeto) if fin is None else fin
+        return objeto[a:b]
 
     # --- nombres desconocidos con sugerencia -------------------------
     def _raiz_variable(self, nodo):

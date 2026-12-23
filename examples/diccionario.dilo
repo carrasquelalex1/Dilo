@@ -1,0 +1,17 @@
+# Diccionarios: datos con nombre
+sea persona = {"nombre": "Ana", "edad": 34, "ciudad": "Maracay"}
+
+decir "Hola, " + persona["nombre"]
+decir persona["nombre"] + " tiene " + persona["edad"] + " años"
+
+persona["profesion"] = "ingeniera"
+decir "Claves: " + claves(persona)
+si tiene(persona, "telefono") entonces
+    decir "Tiene teléfono"
+sino
+    decir "No tiene teléfono"
+fin
+
+para cada clave en persona hacer
+    decir "  " + clave + " → " + persona[clave]
+fin

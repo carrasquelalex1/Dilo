@@ -15,14 +15,14 @@ sino
 fin
 ```
 
-> **Estado: v0.2.2 (pre-alpha).** Es un prototipo funcional hecho para aprender y
+> **Estado: v0.3.0 (pre-alpha).** Es un prototipo funcional hecho para aprender y
 > divertirse. La gramática crecerá con cada versión; puede cambiar sin aviso.
 
 ## Características
 
 - 🔤 **Palabras en español**: `sea`, `variable`, `constante`, `si`, `sino`, `entonces`,
-  `mientras`, `para cada … en …`, `repetir … veces`, `hacer`, `decir`, `funcion`,
-  `devolver`, `fin`, `y`, `o`, `no`, `verdadero`, `falso`.
+  `mientras`, `para cada … en …`, `repetir … veces`, `romper`, `continuar`, `hacer`,
+  `decir`, `funcion`, `devolver`, `fin`, `y`, `o`, `no`, `verdadero`, `falso`.
 - 🧠 **Sin tildes ni mayúsculas obligatorias**: `ES MAYOR QUE`, `es mayor que` y
   `es más que` valen lo mismo.
 - ⚖️ **Comparaciones naturales**: `es mayor que`, `es menor que`, `es igual a`,
@@ -35,6 +35,8 @@ fin
   y ningún traceback de Python: la recursión infinita se detiene con un mensaje claro.
 - ⚡ **Cortocircuito de verdad**: en `x != 0 y 10 / x > 2`, si `x` es 0 no se evalúa
   la división.
+- 🗂️ **Diccionarios y rebanadas**: `{"nombre": "Ana", "edad": 34}`, `texto[0:4]`,
+  `lista[1:3]`, con `claves`, `valores` y `tiene`.
 - 🪶 **Cero dependencias**: solo Python 3.10+.
 
 ## Instalación
@@ -83,6 +85,9 @@ dilo> salir
 | Para cada | `para cada fruta en frutas hacer … fin` (también sobre textos) |
 | Repetir | `repetir 3 veces hacer … fin` |
 | Lista | `sea frutas = ["pera", "manzana"]` · acceso `frutas[0]` · asignar `frutas[0] = "uvas"` |
+| Diccionario | `sea persona = {"nombre": "Ana", "edad": 34}` · `persona["nombre"]` · `persona["ciudad"] = "Maracay"` (claves: textos) |
+| Rebanada | `texto[0:4]`, `texto[:4]`, `texto[5:]`, `texto[:]`, `lista[1:3]` (devuelve copia) |
+| Romper / continuar | `romper` sale del bucle actual · `continuar` salta a la siguiente vuelta |
 | Decir | `decir "hola"` (alias: `mostrar`, `imprimir`) |
 | Función | `sea funcion doble(n) devolver n * 2 fin` (también `funcion …` a secas) |
 | Booleanos | `verdadero`, `falso`, `y`, `o`, `no` |
@@ -90,7 +95,7 @@ dilo> salir
 | Aritmética | `+  -  *  /` (`/` siempre da decimal; se imprime entero si es entero) |
 | Texto | `"asdf"` o `'asdf'`; `texto + número` concatena |
 | Comentarios | `# …` o `// …` |
-| Builtins | `longitud` (textos y listas), `absoluto`, `redondear`, `mayusculas`, `minusculas` |
+| Builtins | `longitud` (textos, listas y diccionarios), `claves`, `valores`, `tiene`, `absoluto`, `redondear`, `mayusculas`, `minusculas` |
 
 En una **condición**, `=` significa «igual a» (como en `si caso = 20`).
 Para asignar fuera de una condición usa `sea` o `nombre = valor` al inicio de línea.
@@ -117,6 +122,9 @@ En `examples/`:
 - `factorial.dilo` — recursión con `funcion`/`devolver`.
 - `constantes.dilo` — `sea constante`, `variable` y `sea funcion`.
 - `listas.dilo` — listas, `para cada`, `repetir` y builtins.
+- `diccionario.dilo` — diccionarios, claves, `tiene` y recorrido.
+- `rebanadas.dilo` — rebanar textos y listas.
+- `romper_continuar.dilo` — salir de un bucle y saltar vueltas.
 
 ## Pruebas
 
@@ -130,8 +138,9 @@ python -m unittest discover -s tests -v
 - [x] `repetir … veces`
 - [x] Más builtins (`absoluto`, `redondear`, `mayusculas`…)
 - [x] Comparaciones encadenadas (`1 < x < 10`)
-- [ ] Diccionarios y rebanar textos (`texto[1:3]`)
-- [ ] `romper` y `continuar` en los bucles
+- [x] Diccionarios y rebanar textos/listas (`texto[1:3]`)
+- [x] `romper` y `continuar` en los bucles
+- [ ] Más builtins de textos (`dividir`, `unir`, `reemplazar`)
 - [ ] Modo «frase libre»: escribir español natural y mostrar la traducción formal
       antes de ejecutar (con confirmación)
 - [ ] Archivos con `importar`
