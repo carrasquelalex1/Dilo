@@ -1,27 +1,31 @@
 """Analizador sintáctico de Dilo: tokens → AST.
 
-Gramática v0 (simplificada):
+Gramática (simplificada):
 
     programa    := sentencia*
-    sentencia   := "sea" NOMBRE "=" expresion
-                 | NOMBRE "=" expresion            (asignación)
-                 | "si" expresion "entonces" sentencias ["sino" sentencias] "fin" ["si"]
-                 | "mientras" expresion "hacer" sentencias "fin" ["mientras"]
-                 | "funcion" NOMBRE "(" [NOMBRE {"," NOMBRE}] ")" sentencias "fin" ["funcion"]
-                 | "devolver" [expresion]
-                 | "decir" expresion
-                 | expresion
-    expresion   := o
+    sentencia   := ("sea" | "variable") ["constante"] ("funcion" ... | NOMBRE "=" expresion)
+                 | NOMBRE "=" expresion                    (reasignación)
+                 | expresion-indexable "=" expresion       (asignación a posición de lista)
+                 | "si" o "entonces" bloque ["sino" bloque] "fin" ["si"]
+                 | "mientras" o "hacer" bloque "fin" ["mientras"]
+                 | "para" "cada" NOMBRE "en" o "hacer" bloque "fin" ["para"]
+                 | "repetir" o "veces" "hacer" bloque "fin" ["repetir"]
+                 | "funcion" NOMBRE "(" [NOMBRE {"," NOMBRE}] ")" bloque "fin" ["funcion"]
+                 | "devolver" [o]
+                 | "decir" o
+                 | o
     o           := y ("o" y)*
     y           := no ("y" no)*
     no          := "no" no | comparacion
-    comparacion := suma ((COMPARACION | "=" | "==" | "!=" | ">" | ">=" | "<" | "<=") suma)*
+    comparacion := suma ((COMPARACION | "==" | "!=" | ">" | ">=" | "<" | "<=") suma)*
     suma        := producto (("+" | "-") producto)*
     producto    := unario (("*" | "/") unario)*
-    unario      := "-" unario | primario
+    unario      := "-" unario | postfijo
+    postfijo    := primario ("[" o "]")*
     primario    := NUMERO | TEXTO | "verdadero" | "falso"
-                 | NOMBRE [ "(" [expresion {"," expresion}] ")" ]
+                 | NOMBRE [ "(" [o {"," o}] ")" ]
                  | "(" o ")"
+                 | "[" [o {"," o}] "]"
 """
 
 from __future__ import annotations
@@ -59,6 +63,7 @@ class Asignacion:
     expresion: object
     linea: int
     constante: bool = False
+    declarar: bool = False  # True con «sea»/«variable»; False en «x = …»
 
 
 @dataclass
@@ -67,6 +72,14 @@ class Binaria:
     izquierda: object
     derecha: object
     linea: int
+
+
+@dataclass
+class ComparacionEncadenada:
+    """`a < b < c`: operandos [a, b, c] y operadores [(op, linea), …]."""
+
+    operandos: list
+    operadores: list
 
 
 @dataclass
@@ -270,7 +283,9 @@ class Parser:
             return self._funcion(tok.linea)
         nombre = self._nombre_variable()
         self._esperar_op("=")
-        return Asignacion(nombre, self._expresion(), tok.linea, constante=es_constante)
+        return Asignacion(
+            nombre, self._expresion(), tok.linea, constante=es_constante, declarar=True
+        )
 
     def _asignacion_o_expresion(self):
         """`x = …`, `x[i] = …` o una expresión suelta."""
@@ -367,6 +382,14 @@ class Parser:
                     continue
                 break
         self._esperar_op(")")
+        vistos = set()
+        for parametro in parametros:
+            if parametro in vistos:
+                raise ErrorSintaxis(
+                    f"El parámetro «{parametro}» está repetido en la función «{nombre}»",
+                    inicio,
+                )
+            vistos.add(parametro)
         cuerpo = self._bloque(inicio)
         if not cuerpo:
             raise ErrorSintaxis(f"Falta el cuerpo de la función «{nombre}»", inicio)
@@ -415,17 +438,26 @@ class Parser:
 
     def _comparacion(self):
         izq = self._suma()
+        operandos = [izq]
+        operadores = []
         while True:
             tok = self._actual()
+            op = None
             if tok.tipo == "COMPARACION":
-                self._comer()
-                izq = Binaria(_COMPARACIONES[tok.valor], izq, self._suma(), tok.linea)
+                op = _COMPARACIONES[tok.valor]
             elif tok.tipo == "OP" and tok.valor in _OPS_COMPARACION:
-                self._comer()
-                izq = Binaria(_OPS_COMPARACION[tok.valor], izq, self._suma(), tok.linea)
-            else:
+                op = _OPS_COMPARACION[tok.valor]
+            if op is None:
                 break
-        return izq
+            self._comer()
+            operadores.append((op, tok.linea))
+            operandos.append(self._suma())
+        if not operadores:
+            return izq
+        if len(operadores) == 1:
+            op, linea = operadores[0]
+            return Binaria(op, operandos[0], operandos[1], linea)
+        return ComparacionEncadenada(operandos, operadores)
 
     def _suma(self):
         izq = self._producto()

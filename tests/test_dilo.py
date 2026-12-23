@@ -212,6 +212,121 @@ class TestDilo(unittest.TestCase):
         valor = interprete.ejecutar(parsear("20 + 2"))
         self.assertEqual(valor, 22)
 
+    # --- v0.2.2: consolidación --------------------------------------
+    def test_acumulador_en_para_cada(self):
+        codigo = (
+            "sea total = 0\n"
+            "para cada n en [1, 2, 3] hacer\n"
+            "    total = total + n\n"
+            "fin\n"
+            "decir total"
+        )
+        self.assertEqual(ejecutar(codigo), "6\n")
+
+    def test_asignacion_modifica_variable_exterior(self):
+        codigo = (
+            "sea total = 0\n"
+            "sea funcion sumar(n) total = total + n fin\n"
+            "sumar(5)\n"
+            "decir total"
+        )
+        self.assertEqual(ejecutar(codigo), "5\n")
+
+    def test_sea_dentro_de_funcion_es_local(self):
+        codigo = (
+            "sea x = 1\n"
+            "sea funcion f() sea x = 2 devolver x fin\n"
+            "decir f()\n"
+            "decir x"
+        )
+        self.assertEqual(ejecutar(codigo), "2\n1\n")
+
+    def test_variable_local_no_se_filtra(self):
+        codigo = "sea funcion f() sea oculta = 1 fin\nf()\ndecir oculta"
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar(codigo)
+        self.assertIn("No conozco la variable", str(ctx.exception))
+
+    def test_cortocircuito_y(self):
+        codigo = (
+            "sea x = 0\n"
+            'si x != 0 y 10 / x > 2 entonces decir "mal" sino decir "ok" fin'
+        )
+        self.assertEqual(ejecutar(codigo), "ok\n")
+
+    def test_cortocircuito_o(self):
+        codigo = 'si verdadero o 1 / 0 = 0 entonces decir "ok" fin'
+        self.assertEqual(ejecutar(codigo), "ok\n")
+
+    def test_recursion_profunda_amable(self):
+        codigo = "sea funcion f(n) devolver f(n + 1) fin\ndecir f(0)"
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar(codigo)
+        self.assertIn("recursión", str(ctx.exception))
+
+    def test_imprimir_lista_con_textos_y_booleanos(self):
+        codigo = 'decir ["pera", "manzana", verdadero, 3]'
+        self.assertEqual(ejecutar(codigo), '["pera", "manzana", verdadero, 3]\n')
+
+    def test_imprimir_lista_anidada(self):
+        codigo = 'decir [1, ["a", falso], 2]'
+        self.assertEqual(ejecutar(codigo), '[1, ["a", falso], 2]\n')
+
+    def test_tipo_lista_en_espanol(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("decir [1] + [2]")
+        self.assertIn("lista y lista", str(ctx.exception))
+
+    def test_funcion_anidada(self):
+        codigo = (
+            "sea funcion externa()\n"
+            "  sea funcion interna() devolver 7 fin\n"
+            "  devolver interna()\n"
+            "fin\n"
+            "decir externa()"
+        )
+        self.assertEqual(ejecutar(codigo), "7\n")
+
+    def test_parametro_repetido(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea funcion suma(a, a) devolver a fin")
+        self.assertIn("repetido", str(ctx.exception))
+
+    def test_constante_lista_no_se_modifica(self):
+        codigo = "sea constante lista = [1, 2]\nlista[0] = 9"
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar(codigo)
+        self.assertIn("constante", str(ctx.exception))
+
+    def test_comparacion_encadenada(self):
+        self.assertEqual(ejecutar("decir 1 < 2 < 3"), "verdadero\n")
+        self.assertEqual(ejecutar("decir 1 < 3 < 2"), "falso\n")
+        self.assertEqual(ejecutar("decir 2 = 2 = 2"), "verdadero\n")
+        self.assertEqual(ejecutar("decir 1 es menor que 2 es menor que 3"), "verdadero\n")
+
+    def test_comparacion_encadenada_no_evalua_de_mas(self):
+        codigo = (
+            "sea funcion traza() decir \"se evaluo\" devolver 3 fin\n"
+            "decir 5 < 2 < traza()"
+        )
+        self.assertEqual(ejecutar(codigo), "falso\n")
+
+    def test_builtin_sombreado_local_no_lo_rompe(self):
+        codigo = (
+            "sea funcion f()\n"
+            "  sea longitud = 5\n"
+            "  devolver longitud\n"
+            "fin\n"
+            "decir f()\n"
+            'decir longitud("hola")'
+        )
+        self.assertEqual(ejecutar(codigo), "5\n4\n")
+
+    def test_sugerencia_de_builtin(self):
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("decir longiud([1])")
+        self.assertIn("¿Quisiste decir «longitud»?", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

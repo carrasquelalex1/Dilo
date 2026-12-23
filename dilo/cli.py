@@ -27,6 +27,9 @@ def _ejecutar_archivo(ruta: str) -> int:
     except ErrorDilo as error:
         _mostrar_error(fuente, error)
         return 1
+    except KeyboardInterrupt:
+        print("\n✗ Interrumpido", file=sys.stderr)
+        return 130
     return 0
 
 
@@ -38,9 +41,10 @@ def _mostrar_error(fuente: str, error: ErrorDilo) -> None:
     lineas = fuente.splitlines()
     if not (1 <= error.linea <= len(lineas)):
         return
-    texto = lineas[error.linea - 1]
-    sangria = len(texto) - len(texto.lstrip())
-    cuerpo = texto.strip()[:60]
+    texto = lineas[error.linea - 1].expandtabs(4)
+    sin_espacios = texto.rstrip()
+    sangria = len(sin_espacios) - len(sin_espacios.lstrip())
+    cuerpo = sin_espacios[sangria:]
     prefijo = "  " + str(error.linea) + " | "
     print(prefijo + texto, file=sys.stderr)
     marcador = " " * sangria + "^" * max(1, len(cuerpo))
@@ -91,6 +95,9 @@ def _repl() -> int:
             if _falta_fin(fuente):
                 continue  # bloque sin cerrar: seguir leyendo líneas
             print(f"✗ {error}")
+            buffer = []
+        except KeyboardInterrupt:
+            print("\n✗ Interrumpido")
             buffer = []
         except Exception as error:  # noqa: BLE001
             print(f"✗ Error inesperado: {error}")

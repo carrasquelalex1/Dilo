@@ -1,5 +1,7 @@
 # Dilo
 
+![Pruebas](https://github.com/carrasquelalex1/Dilo/actions/workflows/tests.yml/badge.svg)
+
 **Dilo** es un lenguaje de programación en **lenguaje natural español**.
 Escribes casi como hablas, y Dilo lo ejecuta:
 
@@ -13,7 +15,7 @@ sino
 fin
 ```
 
-> **Estado: v0.1 (pre-alpha).** Es un prototipo funcional hecho para aprender y
+> **Estado: v0.2.2 (pre-alpha).** Es un prototipo funcional hecho para aprender y
 > divertirse. La gramática crecerá con cada versión; puede cambiar sin aviso.
 
 ## Características
@@ -29,7 +31,10 @@ fin
   `✗ No conozco la variable «caso» (línea 3)`.
 - 🩺 **Diagnósticos que ayudan**: sugerencias cuando te equivocas de nombre
   (`✗ No conozco la variable «csao». ¿Quisiste decir «caso»?`), el fragmento del
-  código marcado cuando ejecutas un archivo, y bloques vacíos detectados al instante.
+  código marcado cuando ejecutas un archivo, bloques vacíos detectados al instante,
+  y ningún traceback de Python: la recursión infinita se detiene con un mensaje claro.
+- ⚡ **Cortocircuito de verdad**: en `x != 0 y 10 / x > 2`, si `x` es 0 no se evalúa
+  la división.
 - 🪶 **Cero dependencias**: solo Python 3.10+.
 
 ## Instalación
@@ -43,7 +48,7 @@ pip install -e .        # deja el comando `dilo` disponible
 Sin instalar, también funciona así:
 
 ```bash
-python -m dilo.cli run examples/caso.dilo
+python -m dilo run examples/caso.dilo
 ```
 
 ## Uso
@@ -67,7 +72,7 @@ dilo> decir csao
 dilo> salir
 ```
 
-## Gramática v0
+## Gramática
 
 | Construcción | Ejemplo |
 |---|---|
@@ -81,6 +86,7 @@ dilo> salir
 | Decir | `decir "hola"` (alias: `mostrar`, `imprimir`) |
 | Función | `sea funcion doble(n) devolver n * 2 fin` (también `funcion …` a secas) |
 | Booleanos | `verdadero`, `falso`, `y`, `o`, `no` |
+| Comparaciones | `es mayor que`, `es menor o igual que`, `es diferente de`… y también se encadenan: `1 < x < 10` |
 | Aritmética | `+  -  *  /` (`/` siempre da decimal; se imprime entero si es entero) |
 | Texto | `"asdf"` o `'asdf'`; `texto + número` concatena |
 | Comentarios | `# …` o `// …` |
@@ -88,6 +94,18 @@ dilo> salir
 
 En una **condición**, `=` significa «igual a» (como en `si caso = 20`).
 Para asignar fuera de una condición usa `sea` o `nombre = valor` al inicio de línea.
+
+### Alcance de las variables
+
+- `sea x = …` **declara** `x` en el bloque o función actual (si ya existía ahí, la
+  reemplaza; dentro de una función no toca la `x` de afuera).
+- `x = …` **cambia** la variable donde ya exista (busca en el bloque actual y luego
+  hacia afuera); si no existe, la crea ahí. Por eso un acumulador dentro de
+  `para cada` o de una función sí modifica el `total` de afuera.
+- La variable de `para cada x en …` vive solo dentro de cada vuelta del bucle.
+- Una constante no se puede reasignar ni modificar por índice (`lista[0] = …`).
+- Las funciones se pueden definir y llamar dentro de otras funciones (ven las
+  variables del lugar donde se crearon).
 
 ## Ejemplos
 
@@ -108,9 +126,12 @@ python -m unittest discover -s tests -v
 
 ## Roadmap (ideas)
 
-- [ ] Listas y `para cada`
-- [ ] `mientras sea falso` / `repetir … veces`
-- [ ] Más builtins (`absoluto`, `redondear`, `mayusculas`…)
+- [x] Listas y `para cada`
+- [x] `repetir … veces`
+- [x] Más builtins (`absoluto`, `redondear`, `mayusculas`…)
+- [x] Comparaciones encadenadas (`1 < x < 10`)
+- [ ] Diccionarios y rebanar textos (`texto[1:3]`)
+- [ ] `romper` y `continuar` en los bucles
 - [ ] Modo «frase libre»: escribir español natural y mostrar la traducción formal
       antes de ejecutar (con confirmación)
 - [ ] Archivos con `importar`

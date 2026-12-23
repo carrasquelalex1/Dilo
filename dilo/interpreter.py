@@ -17,6 +17,7 @@ from .parser import (
     AsignacionIndice,
     Binaria,
     Booleano,
+    ComparacionEncadenada,
     Decir,
     Devolver,
     Funcion,
@@ -43,6 +44,7 @@ _NODOS_EXPRESION = (
     Variable,
     Llamada,
     Binaria,
+    ComparacionEncadenada,
     Unaria,
     Indexacion,
 )
@@ -72,6 +74,14 @@ class Entorno:
     def asignar(self, nombre: str, valor) -> None:
         self.valores[nombre] = valor
 
+    def buscar(self, nombre: str) -> "Entorno | None":
+        """Entorno más cercano (empezando por este) donde vive `nombre`."""
+        if nombre in self.valores:
+            return self
+        if self.padre is not None:
+            return self.padre.buscar(nombre)
+        return None
+
     def marcar_constante(self, nombre: str) -> None:
         self.constantes.add(nombre)
 
@@ -92,6 +102,8 @@ def tipo_de(valor) -> str:
         return "número"
     if isinstance(valor, str):
         return "texto"
+    if isinstance(valor, list):
+        return "lista"
     if isinstance(valor, FuncionDef):
         return f"función «{valor.nombre}»"
     return type(valor).__name__
@@ -106,7 +118,22 @@ def _a_texto(valor) -> str:
         return "falso"
     if isinstance(valor, float) and valor.is_integer():
         return str(int(valor))
+    if isinstance(valor, list):
+        return "[" + ", ".join(_a_texto_elemento(e) for e in valor) + "]"
     return str(valor)
+
+
+def _a_texto_elemento(valor) -> str:
+    """Como `_a_texto`, pero los textos dentro de una lista van entre comillas."""
+    if isinstance(valor, str):
+        escapado = (
+            valor.replace("\\", "\\\\")
+            .replace('"', '\\"')
+            .replace("\n", "\\n")
+            .replace("\t", "\\t")
+        )
+        return f'"{escapado}"'
+    return _a_texto(valor)
 
 
 def _verdadero(valor) -> bool:
@@ -146,6 +173,7 @@ def _distancia_edicion(a: str, b: str) -> int:
 class Interprete:
     def __init__(self, salida=None):
         self.global_ = Entorno()
+        self.nativos: dict = {}
         self.salida = salida or sys.stdout
         self._registrar_nativos()
 
@@ -175,11 +203,11 @@ class Interprete:
             self._exigir_un_texto(argumentos, linea, "minusculas")
             return argumentos[0].lower()
 
-        self.global_.asignar("longitud", longitud)
-        self.global_.asignar("absoluto", absoluto)
-        self.global_.asignar("redondear", redondear)
-        self.global_.asignar("mayusculas", mayusculas)
-        self.global_.asignar("minusculas", minusculas)
+        self.nativos["longitud"] = longitud
+        self.nativos["absoluto"] = absoluto
+        self.nativos["redondear"] = redondear
+        self.nativos["mayusculas"] = mayusculas
+        self.nativos["minusculas"] = minusculas
 
     def _exigir_un_numero(self, argumentos, linea, nombre):
         if (
@@ -204,9 +232,13 @@ class Interprete:
                     ultimo = valor
         except Retorno:
             raise ErrorEjecucion("«devolver» solo funciona dentro de una función") from None
+        except RecursionError:
+            raise ErrorEjecucion(
+                "Demasiada recursión (¿a tu función le falta el caso base?)"
+            ) from None
         return ultimo
 
-    def _ejecutar(self, nodo, entorno: Entorno) -> None:
+    def _ejecutar(self, nodo, entorno: Entorno):
         if isinstance(nodo, Asignacion):
             if entorno.es_constante(nodo.nombre):
                 if not nodo.constante:
@@ -217,11 +249,21 @@ class Interprete:
                     f"«{nodo.nombre}» ya fue declarada como constante", nodo.linea
                 )
             valor = self._evaluar(nodo.expresion, entorno)
-            entorno.asignar(nodo.nombre, valor)
+            if nodo.declarar or nodo.constante:
+                entorno.asignar(nodo.nombre, valor)  # «sea»: declara aquí
+            else:
+                # «x = …»: cambia la variable donde exista; si no, la crea aquí.
+                destino = entorno.buscar(nodo.nombre) or entorno
+                destino.asignar(nodo.nombre, valor)
             if nodo.constante:
                 entorno.marcar_constante(nodo.nombre)
             return
         if isinstance(nodo, AsignacionIndice):
+            raiz = self._raiz_variable(nodo.objeto)
+            if raiz is not None and entorno.es_constante(raiz.nombre):
+                raise ErrorEjecucion(
+                    f"«{raiz.nombre}» es constante y no puede cambiar", nodo.linea
+                )
             objeto = self._evaluar(nodo.objeto, entorno)
             indice = self._evaluar(nodo.indice, entorno)
             valor = self._evaluar(nodo.valor, entorno)
@@ -252,6 +294,10 @@ class Interprete:
                     f"«para cada» necesita una lista o un texto, no {tipo_de(iterable)}",
                     nodo.linea,
                 )
+            if entorno.es_constante(nodo.nombre):
+                raise ErrorEjecucion(
+                    f"«{nodo.nombre}» es constante y no puede cambiar", nodo.linea
+                )
             for elemento in elementos:
                 entorno_iteration = Entorno(padre=entorno)
                 entorno_iteration.asignar(nodo.nombre, elemento)
@@ -271,6 +317,10 @@ class Interprete:
                     self._ejecutar(sentencia, entorno)
             return
         if isinstance(nodo, Funcion):
+            if entorno.es_constante(nodo.nombre):
+                raise ErrorEjecucion(
+                    f"«{nodo.nombre}» es constante y no puede cambiar", nodo.linea
+                )
             entorno.asignar(
                 nodo.nombre,
                 FuncionDef(nodo.nombre, nodo.parametros, nodo.cuerpo, entorno),
@@ -284,13 +334,15 @@ class Interprete:
         raise ErrorEjecucion(f"No sé ejecutar «{type(nodo).__name__}»")
 
     # --- llamadas ----------------------------------------------------
-    def _llamar(self, nombre: str, argumentos: list, linea: int):
+    def _llamar(self, nombre: str, argumentos: list, linea: int, entorno: Entorno):
         try:
-            objetivo = self.global_.obtener(nombre)
+            objetivo = entorno.obtener(nombre)
         except VariableNoDefinida:
-            raise ErrorEjecucion(
-                self._mensaje_nombre_desconocido(nombre, self.global_, "función"), linea
-            ) from None
+            objetivo = self.nativos.get(nombre)
+            if objetivo is None:
+                raise ErrorEjecucion(
+                    self._mensaje_nombre_desconocido(nombre, entorno, "función"), linea
+                ) from None
         if isinstance(objetivo, FuncionDef):
             return self._ejecutar_funcion(objetivo, argumentos, linea)
         if callable(objetivo):
@@ -299,13 +351,19 @@ class Interprete:
 
     def _ejecutar_funcion(self, funcion: FuncionDef, argumentos: list, linea: int):
         if len(argumentos) != len(funcion.parametros):
+            cuantos = len(funcion.parametros)
+            unidad = "argumento" if cuantos == 1 else "argumentos"
             raise ErrorEjecucion(
-                f"«{funcion.nombre}» necesita {len(funcion.parametros)} argumento(s) "
+                f"«{funcion.nombre}» necesita {cuantos} {unidad} "
                 f"pero recibió {len(argumentos)}",
                 linea,
             )
         entorno = Entorno(padre=funcion.entorno)
         for parametro, valor in zip(funcion.parametros, argumentos):
+            if funcion.entorno.es_constante(parametro):
+                raise ErrorEjecucion(
+                    f"«{parametro}» es constante y no puede cambiar", linea
+                )
             entorno.asignar(parametro, valor)
         try:
             for sentencia in funcion.cuerpo:
@@ -338,7 +396,7 @@ class Interprete:
             return self._leer_indice(objeto, indice, nodo.linea)
         if isinstance(nodo, Llamada):
             argumentos = [self._evaluar(a, entorno) for a in nodo.argumentos]
-            return self._llamar(nodo.nombre, argumentos, nodo.linea)
+            return self._llamar(nodo.nombre, argumentos, nodo.linea, entorno)
         if isinstance(nodo, Unaria):
             valor = self._evaluar(nodo.expresion, entorno)
             if nodo.operador == "-":
@@ -350,18 +408,40 @@ class Interprete:
             raise ErrorEjecucion(f"Operador «{nodo.operador}» no soportado", nodo.linea)
         if isinstance(nodo, Binaria):
             return self._binaria(nodo, entorno)
+        if isinstance(nodo, ComparacionEncadenada):
+            return self._comparacion_encadenada(nodo, entorno)
         raise ErrorEjecucion(f"No sé evaluar «{type(nodo).__name__}»")
+
+    def _comparacion_encadenada(self, nodo: ComparacionEncadenada, entorno: Entorno):
+        """`a < b < c` equivale a `a < b y b < c`, sin reevaluar `b`."""
+        anterior = self._evaluar(nodo.operandos[0], entorno)
+        for i, (op, linea) in enumerate(nodo.operadores):
+            siguiente = self._evaluar(nodo.operandos[i + 1], entorno)
+            if op == "==":
+                resultado = _igual(anterior, siguiente)
+            elif op == "!=":
+                resultado = not _igual(anterior, siguiente)
+            else:
+                resultado = self._comparar(op, anterior, siguiente, linea)
+            if not resultado:
+                return False
+            anterior = siguiente
+        return True
 
     def _binaria(self, nodo: Binaria, entorno: Entorno):
         op = nodo.operador
+        if op == "y":
+            if not _verdadero(self._evaluar(nodo.izquierda, entorno)):
+                return False
+            return _verdadero(self._evaluar(nodo.derecha, entorno))
+        if op == "o":
+            if _verdadero(self._evaluar(nodo.izquierda, entorno)):
+                return True
+            return _verdadero(self._evaluar(nodo.derecha, entorno))
+
         izq = self._evaluar(nodo.izquierda, entorno)
         der = self._evaluar(nodo.derecha, entorno)
         linea = nodo.linea
-
-        if op == "y":
-            return _verdadero(izq) and _verdadero(der)
-        if op == "o":
-            return _verdadero(izq) or _verdadero(der)
 
         if op == "==":
             return _igual(izq, der)
@@ -446,19 +526,27 @@ class Interprete:
         objeto[indice] = valor
 
     # --- nombres desconocidos con sugerencia -------------------------
+    def _raiz_variable(self, nodo):
+        """Variable base de una expresión indexada: `lista[0][1]` → `lista`."""
+        while isinstance(nodo, Indexacion):
+            nodo = nodo.objeto
+        return nodo if isinstance(nodo, Variable) else None
+
     def _mensaje_nombre_desconocido(self, nombre: str, entorno: Entorno, tipo: str) -> str:
         mensaje = f"No conozco la {tipo} «{nombre}»"
-        sugerencia = self._sugerir_nombre(nombre, entorno)
+        sugerencia = self._sugerir_nombre(nombre, entorno, tipo)
         if sugerencia is not None:
             mensaje += f". ¿Quisiste decir «{sugerencia}»?"
         return mensaje
 
-    def _sugerir_nombre(self, nombre: str, entorno: Entorno):
+    def _sugerir_nombre(self, nombre: str, entorno: Entorno, tipo: str = ""):
         candidatos: set = set()
         actual = entorno
         while actual is not None:
             candidatos.update(actual.valores)
             actual = actual.padre
+        if tipo == "función":
+            candidatos.update(self.nativos)
         mejor = None
         mejor_d = None
         for candidato in sorted(candidatos):

@@ -105,8 +105,9 @@ def tokenizar(fuente: str) -> list[Token]:
                 i += 1
             continue
         if c in "\"'":
+            linea_inicio = linea
             valor, i, linea = _leer_cadena(fuente, i, linea)
-            tokens.append(Token("TEXTO", valor, linea))
+            tokens.append(Token("TEXTO", valor, linea_inicio))
             continue
         if c.isdigit():
             m = _NUMERO.match(fuente, i)
@@ -137,6 +138,7 @@ def tokenizar(fuente: str) -> list[Token]:
 
 def _leer_cadena(fuente: str, i: int, linea: int) -> tuple[str, int, int]:
     quote = fuente[i]
+    linea_inicio = linea
     i += 1
     parte: list[str] = []
     mapa = {"n": "\n", "t": "\t", "\\": "\\", '"': '"', "'": "'"}
@@ -155,7 +157,7 @@ def _leer_cadena(fuente: str, i: int, linea: int) -> tuple[str, int, int]:
             linea += 1
         parte.append(c)
         i += 1
-    raise ErrorSintaxis("Falta la comilla de cierre del texto", linea)
+    raise ErrorSintaxis("Falta la comilla de cierre del texto", linea_inicio)
 
 
 def _unir_comparaciones(tokens: list[Token]) -> list[Token]:
