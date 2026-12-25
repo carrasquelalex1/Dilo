@@ -124,6 +124,39 @@ class TestREPL(unittest.TestCase):
         self.assertIn("✗", resultado.stdout)
         self.assertIn("despues", resultado.stdout)
 
+    def test_errores_en_cierres_compuestos_no_atascan_el_repl(self):
+        casos = [
+            (
+                "mientras verdadero hacer\n  decir csao\n  romper\nfin mientras\n",
+                "fin mientras",
+            ),
+            ("para cada n en [1] hacer\n  decir csao\nfin para\n", "fin para"),
+            ("repetir 1 veces hacer\n  decir csao\nfin repetir\n", "fin repetir"),
+            ("sea funcion f()\n  decir csao\nfin funcion\nf()\n", "fin funcion"),
+        ]
+        for bloque, cierre in casos:
+            with self.subTest(cierre=cierre):
+                resultado = correr(
+                    "repl", entrada=bloque + 'decir "recuperado"\nsalir\n'
+                )
+                self.assertEqual(resultado.returncode, 0)
+                self.assertIn("✗", resultado.stdout)
+                self.assertIn("recuperado", resultado.stdout)
+
+    def test_repl_recupera_estado_tras_error_y_bloque_abierto(self):
+        entrada = (
+            "sea x = 7\n"
+            "si x es mayor que 5 entonces\n"
+            "  decir csao\n"
+            "fin si\n"
+            "decir x + 1\n"
+            "salir\n"
+        )
+        resultado = correr("repl", entrada=entrada)
+        self.assertEqual(resultado.returncode, 0)
+        self.assertIn("✗", resultado.stdout)
+        self.assertIn("8", resultado.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

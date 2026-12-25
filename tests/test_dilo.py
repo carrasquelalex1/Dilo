@@ -2,9 +2,9 @@
 
 import io
 import unittest
-from contextlib import redirect_stdout
 
 from dilo.errores import ErrorDilo
+from dilo.lexer import FRASES_COMPARACION, tokenizar
 from dilo.interpreter import Interprete
 from dilo.parser import parsear
 
@@ -657,6 +657,97 @@ class TestDilo(unittest.TestCase):
         with self.assertRaises(ErrorDilo) as ctx:
             ejecutar('decir "hola\\\nmundo"\ndecir csao')
         self.assertEqual(ctx.exception.linea, 3)
+
+    # --- v0.3.3: frases en el léxico y constantes profundas ----------
+    def test_todas_las_frases_de_comparacion_se_reconocen(self):
+        for frase, op in FRASES_COMPARACION.items():
+            with self.subTest(frase=frase):
+                tokens = tokenizar(frase)
+                self.assertEqual(len(tokens), 2)
+                self.assertEqual(tokens[0].tipo, "COMPARACION")
+                self.assertEqual(tokens[0].valor, op)
+                self.assertEqual(tokens[1].tipo, "FIN_ARCHIVO")
+
+    def test_frases_ignoran_mayusculas_tildes_y_espacios(self):
+        self.assertEqual(ejecutar("decir 3 ES MAYOR O IGUAL A 2"), "verdadero\n")
+        self.assertEqual(ejecutar("decir 3 es  mayor\t o  igual   que  3"), "verdadero\n")
+        self.assertEqual(ejecutar("decir 2 es MenOr O IgUaL qUe 3"), "verdadero\n")
+        self.assertEqual(ejecutar("decir 3 es mayor o igual que 2 o falso"), "verdadero\n")
+
+    def test_frases_no_matean_prefijos_de_identificadores(self):
+        self.assertEqual(
+            [t.tipo for t in tokenizar("es mayoria")],
+            ["NOMBRE", "NOMBRE", "FIN_ARCHIVO"],
+        )
+        self.assertEqual([t.tipo for t in tokenizar("es_mayor")], ["NOMBRE", "FIN_ARCHIVO"])
+        self.assertEqual(
+            [t.tipo for t in tokenizar("es mayor2")],
+            ["NOMBRE", "NOMBRE", "FIN_ARCHIVO"],
+        )
+
+    def test_frase_de_comparacion_no_cruza_saltos_de_linea(self):
+        # «es mayor o igual que» no se parte entre líneas: solo casa el
+        # prefijo «es mayor», que sí es frase válida por sí sola.
+        tokens = tokenizar("decir 2 es mayor o igual\nque 1")
+        self.assertEqual([t.valor for t in tokens if t.tipo == "COMPARACION"], ["gt"])
+
+    def test_es_como_variable_en_condicion_y_comparacion_incompleta(self):
+        self.assertEqual(
+            ejecutar('sea es = 3\nsi es = 3 entonces decir "si" fin'), "si\n"
+        )
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea x = 5\nsi x es 5 entonces decir \"ok\" fin")
+        self.assertIn("comparación", str(ctx.exception))
+
+    def test_constante_profunda_no_se_muta_por_alias(self):
+        codigo = (
+            "sea constante a = [1, 2]\n"
+            "sea b = a\n"
+            "b[0] = 9\n"
+            "decir a\n"
+            "decir b"
+        )
+        self.assertEqual(ejecutar(codigo), "[1, 2]\n[9, 2]\n")
+
+    def test_constante_congela_copia_de_origen_mutable(self):
+        codigo = (
+            "sea x = [1, 2]\n"
+            "sea constante a = x\n"
+            "x[0] = 9\n"
+            "decir a\n"
+            "decir x"
+        )
+        self.assertEqual(ejecutar(codigo), "[1, 2]\n[9, 2]\n")
+
+    def test_constante_diccionario_anidado_protegido(self):
+        codigo = (
+            'sea constante d = {"k": [1]}\n'
+            "sea b = d\n"
+            'b["k"][0] = 9\n'
+            "decir d\n"
+            "decir b"
+        )
+        self.assertEqual(ejecutar(codigo), '{"k": [1]}\n{"k": [9]}\n')
+
+    def test_constante_protegida_al_pasarla_a_funcion(self):
+        codigo = (
+            "sea constante a = [1, 2]\n"
+            "sea funcion f(v) v[0] = 7 devolver v fin\n"
+            "decir f(a)\n"
+            "decir a"
+        )
+        self.assertEqual(ejecutar(codigo), "[7, 2]\n[1, 2]\n")
+
+    def test_constante_protegida_en_para_cada_y_bloqueo_directo(self):
+        codigo = (
+            "sea constante a = [1, 2]\n"
+            "para cada elem en a hacer elem = 0 fin\n"
+            "decir a"
+        )
+        self.assertEqual(ejecutar(codigo), "[1, 2]\n")
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar("sea constante a = [1, 2]\na[0] = 9")
+        self.assertIn("constante", str(ctx.exception))
 
 
 if __name__ == "__main__":

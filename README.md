@@ -2,8 +2,9 @@
 
 ![Pruebas](https://github.com/carrasquelalex1/Dilo/actions/workflows/tests.yml/badge.svg)
 
-**Dilo** es un lenguaje de programación en **lenguaje natural español**.
-Escribes casi como hablas, y Dilo lo ejecuta:
+**Dilo** es un lenguaje de programación con **gramática controlada en español**.
+Escribes instrucciones en español con una sintaxis fija y sin ambigüedad, y Dilo
+lo ejecuta:
 
 ```dilo
 sea caso = 20
@@ -15,7 +16,7 @@ sino
 fin
 ```
 
-> **Estado: v0.3.2 (pre-alpha).** Es un prototipo funcional hecho para aprender y
+> **Estado: v0.3.3 (pre-alpha).** Es un prototipo funcional hecho para aprender y
 > divertirse. La gramática crecerá con cada versión; puede cambiar sin aviso.
 
 ## Características
@@ -27,6 +28,8 @@ fin
   `es más que` valen lo mismo.
 - ⚖️ **Comparaciones naturales**: `es mayor que`, `es menor que`, `es igual a`,
   `es diferente de`, `es mayor o igual que`… (también `>`, `<`, `>=`, `<=`, `==`, `!=`).
+- 🛡️ **Constantes de verdad**: al declararlas y al leerlas se copian listas y
+  diccionarios anidados, así que ningún alias ni parámetro puede mutarlas.
 - 🐞 **Errores en español con número de línea**:
   `✗ No conozco la variable «caso» (línea 3)`.
 - 🩺 **Diagnósticos que ayudan**: sugerencias cuando te equivocas de nombre
@@ -111,10 +114,11 @@ Para asignar fuera de una condición usa `sea` o `nombre = valor` al inicio de l
   terminar se restaura la que hubiera afuera (si existía). El cuerpo del bucle
   comparte el entorno, igual que `si`, `mientras` y `repetir`.
 - Una constante no se puede reasignar ni modificar por índice (`lista[0] = …`).
-  En un ámbito interno (función, parámetro o bucle) puedes usar el mismo nombre
-  para una variable local; la constante de afuera no cambia. La protección es
-  por el nombre: si pasas la lista constante a otra variable normal, a través de
-  esa variable sí se puede modificar el contenido (limitación conocida).
+  Además, al declararla y cada vez que se lee se copian las listas y
+  diccionarios anidados: si la pasas a otra variable o a una función, los
+  cambios hechos ahí no la afectan. En un ámbito interno (función, parámetro o
+  bucle) puedes usar el mismo nombre para una variable local; la constante de
+  afuera no cambia.
 - Las funciones se pueden definir y llamar dentro de otras funciones (ven las
   variables del lugar donde se crearon).
 
@@ -136,7 +140,12 @@ En `examples/`:
 
 ```bash
 python -m unittest discover -s tests -v
+ruff check dilo tests
 ```
+
+La suite incluye pruebas de propiedad y fuzz con semilla fija
+(`tests/test_fuzz.py`): ninguna entrada debe filtrar una excepción cruda de
+Python.
 
 ## Roadmap (ideas)
 

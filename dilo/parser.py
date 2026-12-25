@@ -199,6 +199,17 @@ class Programa:
     sentencias: list
 
 
+def _parece_operando(tok) -> bool:
+    if tok is None:
+        return False
+    if tok.tipo in (
+        "NOMBRE", "NUMERO", "TEXTO",
+        "PALABRA:verdadero", "PALABRA:falso", "PALABRA:no",
+    ):
+        return True
+    return tok.tipo == "OP" and tok.valor in ("(", "[", "-")
+
+
 _OPS_COMPARACION = {
     "==": "==",
     "=": "==",
@@ -487,6 +498,20 @@ class Parser:
 
     def _comparacion(self):
         izq = self._suma()
+        # «x es 5»: «es» no formó frase de comparación. Solo avisamos si va
+        # seguido de un operando, para no romper «es - 1» si «es» es variable.
+        if (
+            self._tipo() == "NOMBRE"
+            and normalizar(self._valor()) == "es"
+            and _parece_operando(
+                self.tokens[self.pos + 1] if self.pos + 1 < len(self.tokens) else None
+            )
+        ):
+            raise ErrorSintaxis(
+                "No entiendo «es» solo. Usa una comparación como "
+                "«es mayor que», «es igual a» o «es diferente de».",
+                self._actual().linea,
+            )
         operandos = [izq]
         operadores = []
         while True:

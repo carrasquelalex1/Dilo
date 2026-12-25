@@ -90,6 +90,17 @@ _OPERADORES = (
 )
 
 _NUMERO = re.compile(r"\d+(?:\.\d+)?")
+_PALABRA = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+# Las frases de comparación se reconocen en el texto fuente, antes de tokenizar
+# palabra por palabra, para que «o» dentro de «es mayor o igual que» no se
+# confunda con el operador lógico. Ordenadas de más larga a más corta.
+_FRASES_POR_INICIO: dict[str, list[tuple[tuple[str, ...], str]]] = {}
+for _frase, _op in FRASES_COMPARACION.items():
+    _palabras = tuple(_frase.split())
+    _FRASES_POR_INICIO.setdefault(_palabras[0], []).append((_palabras, _op))
+for _candidatas in _FRASES_POR_INICIO.values():
+    _candidatas.sort(key=lambda item: len(item[0]), reverse=True)
 
 
 def tokenizar(fuente: str) -> list[Token]:
@@ -121,6 +132,12 @@ def tokenizar(fuente: str) -> list[Token]:
             i = m.end()
             continue
         if c.isalpha() or c == "_":
+            if c.isalpha():
+                frase = _leer_frase_comparacion(fuente, i)
+                if frase is not None:
+                    op, i = frase
+                    tokens.append(Token("COMPARACION", op, linea))
+                    continue
             inicio = i
             while i < n and (fuente[i].isalnum() or fuente[i] == "_"):
                 i += 1
@@ -139,7 +156,7 @@ def tokenizar(fuente: str) -> list[Token]:
         else:
             raise ErrorSintaxis(f"No entiendo el carácter «{c}»", linea)
     tokens.append(Token("FIN_ARCHIVO", "", linea))
-    return _unir_comparaciones(tokens)
+    return tokens
 
 
 def _leer_cadena(fuente: str, i: int, linea: int) -> tuple[str, int, int]:
@@ -168,62 +185,42 @@ def _leer_cadena(fuente: str, i: int, linea: int) -> tuple[str, int, int]:
     raise ErrorSintaxis("Falta la comilla de cierre del texto", linea_inicio)
 
 
-_LARGO_MAX_FRASE = max(len(frase.split()) for frase in FRASES_COMPARACION)
-_TIPOS_FRASE = ("NOMBRE", "PALABRA:o")
+def _palabra_en(fuente: str, pos: int) -> tuple[str, int] | None:
+    """Lee una palabra completa (sin tildes ni mayúsculas) y su fin, o None."""
+    m = _PALABRA.match(fuente, pos)
+    if m is None:
+        return None
+    fin = m.end()
+    if fin < len(fuente) and (fuente[fin].isalnum() or fuente[fin] == "_"):
+        return None  # era prefijo de un identificador más largo
+    return m.group(), fin
 
 
-def _termina_operando(tok: Token) -> bool:
-    """¿Este token puede ser el final de un operando (para detectar «x es …»)?."""
-    if tok.tipo in ("NOMBRE", "NUMERO", "TEXTO", "PALABRA:verdadero", "PALABRA:falso"):
-        return True
-    return tok.tipo == "OP" and tok.valor in (")", "]")
+def _leer_frase_comparacion(fuente: str, i: int) -> tuple[str, int] | None:
+    """Reconoce «es mayor o igual que», «es igual a», etc. directamente en el texto.
 
-
-def _unir_comparaciones(tokens: list[Token]) -> list[Token]:
-    """Convierte «es mayor que», «es igual a», etc. en un token COMPARACION."""
-    resultado: list[Token] = []
-    i = 0
-    while i < len(tokens):
-        tok = tokens[i]
-        if tok.tipo == "NOMBRE" and normalizar(tok.valor) == "es":
-            frase_encontrada = None
-            largo_usado = 0
-            for largo in range(_LARGO_MAX_FRASE, 0, -1):
-                if i + largo > len(tokens):
-                    continue
-                grupo = tokens[i : i + largo]
-                # «es mayor O igual que»: la «o» es palabra reservada, pero
-                # forma parte de la frase de comparación.
-                if any(t.tipo not in _TIPOS_FRASE for t in grupo):
-                    continue
-                frase = " ".join(normalizar(t.valor) for t in grupo)
-                if frase in FRASES_COMPARACION:
-                    frase_encontrada = FRASES_COMPARACION[frase]
-                    largo_usado = largo
-                    break
-            if frase_encontrada is None:
-                previo = tokens[i - 1] if i > 0 else None
-                siguiente = tokens[i + 1] if i + 1 < len(tokens) else None
-                parece_operando = siguiente is not None and (
-                    siguiente.tipo in ("NOMBRE", "NUMERO", "TEXTO")
-                    or siguiente.tipo
-                    in ("PALABRA:verdadero", "PALABRA:falso", "PALABRA:no")
-                    or (siguiente.tipo == "OP" and siguiente.valor in ("(", "[", "-"))
-                )
-                # Solo es una comparación incompleta si «es» va entre operandos
-                # («x es 5»). Si no, es el nombre de una variable («decir es - 1»).
-                if not (previo is not None and _termina_operando(previo) and parece_operando):
-                    resultado.append(tok)
-                    i += 1
-                    continue
-                raise ErrorSintaxis(
-                    "No entiendo «es» solo. Usa una comparación como "
-                    "«es mayor que», «es igual a» o «es diferente de».",
-                    tok.linea,
-                )
-            resultado.append(Token("COMPARACION", frase_encontrada, tok.linea))
-            i += largo_usado
-            continue
-        resultado.append(tok)
-        i += 1
-    return resultado
+    Consume palabras completas en la misma línea (sin cruzar saltos de línea),
+    ignorando mayúsculas y tildes. Devuelve (operador, posición_final) o None.
+    """
+    primera = _palabra_en(fuente, i)
+    if primera is None:
+        return None
+    candidatas = _FRASES_POR_INICIO.get(normalizar(primera[0]))
+    if not candidatas:
+        return None
+    n = len(fuente)
+    for palabras, op in candidatas:
+        pos = i
+        for esperada in palabras:
+            while pos < n and fuente[pos] in " \t\r":
+                pos += 1
+            palabra = _palabra_en(fuente, pos)
+            if palabra is None or normalizar(palabra[0]) != esperada:
+                break
+            pos = palabra[1]
+        else:
+            # «es igual» no debe casar dentro de «es igual aito».
+            if pos < n and (fuente[pos].isalnum() or fuente[pos] == "_"):
+                continue
+            return op, pos
+    return None

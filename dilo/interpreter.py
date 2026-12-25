@@ -179,6 +179,15 @@ def _igual(izq, der) -> bool:
     return izq == der
 
 
+def _copia_profunda(valor):
+    """Copia listas y diccionarios anidados; los escalares son inmutables."""
+    if isinstance(valor, list):
+        return [_copia_profunda(elemento) for elemento in valor]
+    if isinstance(valor, dict):
+        return {clave: _copia_profunda(v) for clave, v in valor.items()}
+    return valor
+
+
 def _como_entero(valor):
     """El entero exacto que representa `valor`, o None si no es entero.
 
@@ -323,6 +332,10 @@ class Interprete:
                         f"«{nodo.nombre}» ya fue declarada como constante", nodo.linea
                     )
                 valor = self._evaluar(nodo.expresion, entorno)
+                if nodo.constante:
+                    # Congelar al declarar: cambios posteriores en la variable
+                    # de origen no pueden alterar la constante.
+                    valor = _copia_profunda(valor)
                 entorno.asignar(nodo.nombre, valor)
                 if nodo.constante:
                     entorno.marcar_constante(nodo.nombre)
@@ -513,12 +526,16 @@ class Interprete:
             return resultado
         if isinstance(nodo, Variable):
             try:
-                return entorno.obtener(nodo.nombre)
+                valor = entorno.obtener(nodo.nombre)
             except VariableNoDefinida:
                 raise ErrorEjecucion(
                     self._mensaje_nombre_desconocido(nodo.nombre, entorno, "variable"),
                     nodo.linea,
                 ) from None
+            # Leer una constante entrega una copia: ningún alias puede mutarla.
+            if entorno.es_constante(nodo.nombre):
+                return _copia_profunda(valor)
+            return valor
         if isinstance(nodo, Indexacion):
             objeto = self._evaluar(nodo.objeto, entorno)
             indice = self._evaluar(nodo.indice, entorno)
