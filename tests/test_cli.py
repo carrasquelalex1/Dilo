@@ -17,6 +17,7 @@ def correr(*argumentos, entrada=None):
         text=True,
         cwd=RAIZ,
         timeout=30,
+        check=False,
     )
 
 
@@ -86,6 +87,7 @@ class TestCLI(unittest.TestCase):
             text=True,
             cwd=RAIZ,
             timeout=30,
+            check=False,
         )
         self.assertEqual(resultado.returncode, 0)
         self.assertIn("Dilo", resultado.stdout)

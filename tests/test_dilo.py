@@ -4,8 +4,8 @@ import io
 import unittest
 
 from dilo.errores import ErrorDilo
-from dilo.lexer import FRASES_COMPARACION, tokenizar
 from dilo.interpreter import Interprete
+from dilo.lexer import FRASES_COMPARACION, tokenizar
 from dilo.parser import parsear
 
 

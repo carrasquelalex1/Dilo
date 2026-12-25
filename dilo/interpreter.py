@@ -26,8 +26,8 @@ from .parser import (
     Diccionario,
     Funcion,
     Indexacion,
-    Llamada,
     Lista,
+    Llamada,
     Mientras,
     Numero,
     ParaCada,
@@ -67,7 +67,7 @@ class FuncionDef:
 
 
 class Entorno:
-    def __init__(self, padre: "Entorno | None" = None):
+    def __init__(self, padre: Entorno | None = None):
         self.valores: dict = {}
         self.constantes: set = set()
         self.padre = padre
@@ -82,7 +82,7 @@ class Entorno:
     def asignar(self, nombre: str, valor) -> None:
         self.valores[nombre] = valor
 
-    def buscar(self, nombre: str) -> "Entorno | None":
+    def buscar(self, nombre: str) -> Entorno | None:
         """Entorno más cercano (empezando por este) donde vive `nombre`."""
         if nombre in self.valores:
             return self
