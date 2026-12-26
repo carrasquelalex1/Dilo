@@ -1,4 +1,4 @@
-"""CLI de Dilo: `dilo run archivo.dilo`, `dilo repl`, `dilo archivo.dilo`."""
+"""CLI de Dilo: `dilo run`, `dilo check`, `dilo repl`, `dilo archivo.dilo`."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .checker import verificar
 from .errores import ErrorDilo
 from .interpreter import Interprete, _a_texto
 from .lexer import normalizar, tokenizar
@@ -15,25 +16,32 @@ from .parser import parsear
 SALIR = {"salir", "adios", "adeios", "chao", "hasta_luego", "exit", "quit"}
 
 
-def _ejecutar_archivo(ruta: str) -> int:
+def _leer_fuente(ruta: str) -> str | None:
+    """Lee un archivo de Dilo; imprime el error en español y devuelve None."""
     archivo = Path(ruta)
     if not archivo.exists():
         print(f"✗ No encuentro el archivo «{ruta}»", file=sys.stderr)
-        return 1
+        return None
     if archivo.is_dir():
         print(f"✗ «{ruta}» es un directorio, no un archivo de Dilo", file=sys.stderr)
-        return 1
+        return None
     try:
-        fuente = archivo.read_text(encoding="utf-8")
+        return archivo.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         print(
             f"✗ No puedo leer «{ruta}»: el archivo no es texto UTF-8 válido",
             file=sys.stderr,
         )
-        return 1
+        return None
     except OSError as error:
         detalle = error.strerror or str(error)
         print(f"✗ No puedo leer «{ruta}»: {detalle}", file=sys.stderr)
+        return None
+
+
+def _ejecutar_archivo(ruta: str) -> int:
+    fuente = _leer_fuente(ruta)
+    if fuente is None:
         return 1
     interprete = Interprete()
     try:
@@ -44,6 +52,29 @@ def _ejecutar_archivo(ruta: str) -> int:
     except KeyboardInterrupt:
         print("\n✗ Interrumpido", file=sys.stderr)
         return 130
+    return 0
+
+
+def _chequear_archivo(ruta: str) -> int:
+    """Valida sintaxis y estructura sin ejecutar el programa."""
+    fuente = _leer_fuente(ruta)
+    if fuente is None:
+        return 1
+    try:
+        programa = parsear(fuente)
+    except ErrorDilo as error:
+        _mostrar_error(fuente, error)
+        return 1
+    diagnosticos = verificar(programa)
+    if diagnosticos:
+        for error in diagnosticos:
+            _mostrar_error(fuente, error)
+        print(f"✗ {len(diagnosticos)} problema(s) estático(s) en «{ruta}»", file=sys.stderr)
+        return 1
+    print(
+        f"✓ «{ruta}»: sintaxis y estructura correctas "
+        f"({len(programa.sentencias)} sentencia(s))"
+    )
     return 0
 
 
@@ -130,21 +161,25 @@ def _repl() -> int:
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     # Sin subcomando: si el primer argumento es un archivo, ejecútalo.
-    if argv and argv[0] not in ("run", "repl", "--version", "-h", "--help"):
+    if argv and argv[0] not in ("run", "check", "repl", "--version", "-h", "--help"):
         return _ejecutar_archivo(argv[0])
 
     parser = argparse.ArgumentParser(
-        prog="dilo", description="Dilo — programa en lenguaje natural español"
+        prog="dilo", description="Dilo — programa con gramática controlada en español"
     )
     parser.add_argument("--version", action="version", version=f"Dilo {__version__}")
     subparsers = parser.add_subparsers(dest="comando")
     run = subparsers.add_parser("run", help="ejecuta un archivo .dilo")
     run.add_argument("archivo")
+    check = subparsers.add_parser("check", help="valida un archivo sin ejecutarlo")
+    check.add_argument("archivo")
     subparsers.add_parser("repl", help="intérprete interactivo")
 
     args = parser.parse_args(argv)
     if args.comando == "run":
         return _ejecutar_archivo(args.archivo)
+    if args.comando == "check":
+        return _chequear_archivo(args.archivo)
     if args.comando == "repl":
         return _repl()
     return _repl()

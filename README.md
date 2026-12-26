@@ -16,7 +16,7 @@ sino
 fin
 ```
 
-> **Estado: v0.3.3 (pre-alpha).** Es un prototipo funcional hecho para aprender y
+> **Estado: v0.3.4 (pre-alpha).** Es un prototipo funcional hecho para aprender y
 > divertirse. La gramática crecerá con cada versión; puede cambiar sin aviso.
 
 ## Características
@@ -60,10 +60,15 @@ python -m dilo run examples/caso.dilo
 
 ```bash
 dilo run examples/caso.dilo   # ejecuta un archivo
+dilo check examples/caso.dilo # valida sintaxis y estructura sin ejecutar
 dilo examples/hola.dilo       # atajo: archivo directo
 dilo repl                     # intérprete interactivo
 dilo --version
 ```
+
+`dilo check` detecta errores de sintaxis, uso de `devolver`/`romper`/
+`continuar` fuera de lugar y violaciones de constantes, sin correr el programa.
+La gramática formal está en [GRAMMAR.md](GRAMMAR.md).
 
 En el REPL puedes escribir bloques en varias líneas (te preguntará con `...`
 hasta que cierres con `fin`) o todo en una sola línea:
@@ -78,6 +83,9 @@ dilo> salir
 ```
 
 ## Gramática
+
+Resumen de sintaxis; la especificación formal en EBNF está en
+[GRAMMAR.md](GRAMMAR.md).
 
 | Construcción | Ejemplo |
 |---|---|
@@ -143,9 +151,10 @@ python -m unittest discover -s tests -v
 ruff check dilo tests
 ```
 
-La suite incluye pruebas de propiedad y fuzz con semilla fija
-(`tests/test_fuzz.py`): ninguna entrada debe filtrar una excepción cruda de
-Python.
+La suite incluye pruebas de conformidad con la gramática
+(`tests/test_grammar.py`), del chequeo estático (`tests/test_check.py`) y de
+propiedad/fuzz con semilla fija (`tests/test_fuzz.py`): ninguna entrada debe
+filtrar una excepción cruda de Python.
 
 ## Roadmap (ideas)
 

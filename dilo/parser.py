@@ -1,5 +1,7 @@
 """Analizador sintáctico de Dilo: tokens → AST.
 
+Especificación formal (EBNF): ver GRAMMAR.md en la raíz del repositorio.
+
 Gramática (simplificada):
 
     programa    := sentencia*
