@@ -2,7 +2,7 @@
 sea caso = 20
 
 si caso es mayor que 19 entonces
-    decir "caso vale " + caso
+    decir "caso vale " + texto(caso)
     decir "y es mayor que 19"
 sino
     decir "caso no es mayor que 19"

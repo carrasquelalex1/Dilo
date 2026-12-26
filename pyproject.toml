@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dilo"
-version = "0.3.4"
+version = "0.3.5"
 description = "Dilo — un lenguaje de programación en lenguaje natural español"
 readme = "README.md"
 license = { text = "MIT" }

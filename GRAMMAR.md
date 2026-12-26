@@ -114,15 +114,22 @@ Ninguna frase puede casar dentro de un identificador más largo (`es mayoria`,
 - **Constantes**: `sea constante` prohíbe reasignación y escritura por índice;
   al declararlas y al leerlas se copian listas y diccionarios anidados, así
   que ningún alias puede mutarlas. Pueden sombrearse en ámbitos internos.
-- **Tipos y valores**: tipado dinámico; `/` devuelve decimal (se imprime entero
-  si es entero) y los enteros exactos de división sirven como índice, límite de
-  rebanada y número de `repetir`. `texto + número` concatena. Los índices son
-  0-based y las rebanadas no admiten límites negativos; las claves de
-  diccionario son textos.
+- **Tipos y valores**: tipado dinámico con operaciones de tipos cerrados. `+`
+  suma dos números o une dos textos; mezclarlos o usar `verdadero`/`falso` da
+  `ErrorTipo`. `si`, `mientras`, `no`, `y` y `o` exigen `verdadero` o `falso`
+  (sin «verdades» de Python como `5` o `"hola"`); `y`/`o` mantienen
+  cortocircuito.
+  `/` devuelve decimal (se imprime entero si es entero) y los enteros exactos
+  de división sirven como índice, límite de rebanada y número de `repetir`.
+  Los índices son 0-based y las rebanadas no admiten límites negativos; las
+  claves de diccionario son textos.
 - **Nativos** (sombreables localmente): `longitud`, `claves`, `valores`,
-  `tiene`, `absoluto`, `redondear`, `mayusculas`, `minusculas`.
-- **Errores**: siempre en español con número de línea; sin tracebacks de
-  Python (la recursión excesiva se convierte en «Demasiada recursión»).
+  `tiene`, `absoluto`, `redondear`, `mayusculas`, `minusculas`, `texto`
+  (convierte cualquier valor a texto de Dilo, p. ej. `"total: " + texto(5)`).
+- **Errores y límites**: siempre en español con número de línea; sin tracebacks
+  de Python (la recursión excesiva se convierte en «Demasiada recursión»).
+  Cada ejecución permite como máximo `LIMITE_PASOS` (100.000) instrucciones;
+  superarlo produce «Demasiadas instrucciones (¿un bucle no termina?)».
 - **`dilo check`**: valida sintaxis y errores estáticos seguros (uso de
   `devolver`/`romper`/`continuar` fuera de lugar y violaciones de constantes)
   sin ejecutar el programa. No sustituye a la ejecución: Dilo no tiene

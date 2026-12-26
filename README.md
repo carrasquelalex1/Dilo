@@ -16,7 +16,7 @@ sino
 fin
 ```
 
-> **Estado: v0.3.4 (pre-alpha).** Es un prototipo funcional hecho para aprender y
+> **Estado: v0.3.5 (pre-alpha).** Es un prototipo funcional hecho para aprender y
 > divertirse. La gramática crecerá con cada versión; puede cambiar sin aviso.
 
 ## Características
@@ -40,6 +40,9 @@ fin
   la división.
 - 🗂️ **Diccionarios y rebanadas**: `{"nombre": "Ana", "edad": 34}`, `texto[0:4]`,
   `lista[1:3]`, con `claves`, `valores` y `tiene`.
+- 🛑 **Límites explícitos**: condiciones y lógica exigen `verdadero`/`falso`,
+  `+` no mezcla tipos en silencio y los bucles infinitos se cortan con un
+  mensaje claro.
 - 🪶 **Cero dependencias**: solo Python 3.10+.
 
 ## Instalación
@@ -103,10 +106,10 @@ Resumen de sintaxis; la especificación formal en EBNF está en
 | Función | `sea funcion doble(n) devolver n * 2 fin` (también `funcion …` a secas) |
 | Booleanos | `verdadero`, `falso`, `y`, `o`, `no` |
 | Comparaciones | `es mayor que`, `es menor o igual que`, `es diferente de`… y también se encadenan: `1 < x < 10` |
-| Aritmética | `+  -  *  /` (`/` siempre da decimal; se imprime entero si es entero) |
-| Texto | `"asdf"` o `'asdf'`; `texto + número` concatena |
+| Aritmética | `+  -  *  /` solo con números; `+` también une dos textos (`/` siempre da decimal; se imprime entero si es entero) |
+| Texto | `"asdf"` o `'asdf'`; para juntar texto con otro valor, usa `texto(x)`: `"total: " + texto(5)` |
 | Comentarios | `# …` o `// …` |
-| Builtins | `longitud` (textos, listas y diccionarios), `claves`, `valores`, `tiene`, `absoluto`, `redondear`, `mayusculas`, `minusculas` |
+| Builtins | `longitud` (textos, listas y diccionarios), `claves`, `valores`, `tiene`, `absoluto`, `redondear`, `mayusculas`, `minusculas`, `texto` |
 
 En una **condición**, `=` significa «igual a» (como en `si caso = 20`).
 Para asignar fuera de una condición usa `sea` o `nombre = valor` al inicio de línea.
@@ -129,6 +132,16 @@ Para asignar fuera de una condición usa `sea` o `nombre = valor` al inicio de l
   afuera no cambia.
 - Las funciones se pueden definir y llamar dentro de otras funciones (ven las
   variables del lugar donde se crearon).
+
+### Tipos y límites
+
+- `si`, `mientras`, `no`, `y` y `o` exigen `verdadero` o `falso`: un número o un
+  texto vacío ya no cuentan como verdadero.
+- `+` solo suma números o une textos; mezclarlos da error. Para formar frases
+  con números u otros valores, convierte primero con `texto(valor)`.
+- Cada ejecución tiene un tope de 100.000 instrucciones
+  (`LIMITE_PASOS` en `dilo/interpreter.py`): si se supera, Dilo se detiene con
+  «Demasiadas instrucciones (¿un bucle no termina?)» en vez de colgarse.
 
 ## Ejemplos
 

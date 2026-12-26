@@ -52,7 +52,10 @@ class TestDilo(unittest.TestCase):
         self.assertEqual(ejecutar('si verdadero y no falso entonces decir "y" fin'), "y\n")
 
     def test_texto_y_numero(self):
-        self.assertEqual(ejecutar('decir "total: " + 5'), "total: 5\n")
+        with self.assertRaises(ErrorDilo) as ctx:
+            ejecutar('decir "total: " + 5')
+        self.assertIn("No puedo usar «+» con texto y número", str(ctx.exception))
+        self.assertEqual(ejecutar('decir "total: " + texto(5)'), "total: 5\n")
 
     def test_variable_no_definida(self):
         with self.assertRaises(ErrorDilo) as ctx:
@@ -748,6 +751,64 @@ class TestDilo(unittest.TestCase):
         with self.assertRaises(ErrorDilo) as ctx:
             ejecutar("sea constante a = [1, 2]\na[0] = 9")
         self.assertIn("constante", str(ctx.exception))
+
+    # --- v0.3.5: tipos estrictos y límite de pasos --------------------
+    def test_suma_estricta(self):
+        self.assertEqual(ejecutar("decir 2 + 3"), "5\n")
+        self.assertEqual(ejecutar('decir "hola " + "mundo"'), "hola mundo\n")
+        for codigo, mensaje in [
+            ('decir "a" + 1', "texto y número"),
+            ('decir 1 + "a"', "número y texto"),
+            ('decir "a" + verdadero', "verdadero/falso"),
+        ]:
+            with self.subTest(codigo=codigo):
+                with self.assertRaises(ErrorDilo) as ctx:
+                    ejecutar(codigo)
+                self.assertIn(mensaje, str(ctx.exception))
+
+    def test_builtin_texto_convierte_cualquier_valor(self):
+        self.assertEqual(ejecutar("decir texto(42)"), "42\n")
+        self.assertEqual(ejecutar("decir texto(verdadero)"), "verdadero\n")
+        self.assertEqual(ejecutar("decir texto([1, 'a'])"), '[1, "a"]\n')
+        self.assertEqual(ejecutar('decir "d: " + texto({"k": 1})'), 'd: {"k": 1}\n')
+        codigo = (
+            "sea funcion f() devolver fin\n"
+            'decir "val: " + texto(f())'
+        )
+        self.assertEqual(ejecutar(codigo), "val: nada\n")
+
+    def test_condiciones_y_logica_exigen_booleanos(self):
+        casos = [
+            ("si 1 entonces decir 1 fin", "«si» necesita verdadero o falso, no número"),
+            ('si "hola" entonces decir 1 fin', "«si» necesita verdadero o falso, no texto"),
+            ('mientras [1] hacer romper fin', "«mientras» necesita verdadero o falso, no lista"),
+            ("decir no 5", "«no» necesita verdadero o falso, no número"),
+            ("decir 1 y verdadero", "«y» necesita verdadero o falso, no número"),
+            ('decir falso o "hola"', "«o» necesita verdadero o falso, no texto"),
+        ]
+        for codigo, mensaje in casos:
+            with self.subTest(codigo=codigo):
+                with self.assertRaises(ErrorDilo) as ctx:
+                    ejecutar(codigo)
+                self.assertIn(mensaje, str(ctx.exception))
+
+    def test_limite_de_pasos_corta_bucle_infinito(self):
+        import dilo.interpreter as mod
+
+        anterior = mod.LIMITE_PASOS
+        mod.LIMITE_PASOS = 200
+        try:
+            with self.assertRaises(ErrorDilo) as ctx:
+                ejecutar("sea x = 0\nmientras verdadero hacer x = x + 1 fin")
+            self.assertIn("Demasiadas instrucciones", str(ctx.exception))
+            # El contador se reinicia en cada ejecución (REPL).
+            salida = io.StringIO()
+            interprete = Interprete(salida=salida)
+            interprete.ejecutar(parsear("decir 1"))
+            interprete.ejecutar(parsear("decir 2"))
+            self.assertEqual(salida.getvalue(), "1\n2\n")
+        finally:
+            mod.LIMITE_PASOS = anterior
 
 
 if __name__ == "__main__":

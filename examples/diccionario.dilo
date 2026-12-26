@@ -2,10 +2,10 @@
 sea persona = {"nombre": "Ana", "edad": 34, "ciudad": "Maracay"}
 
 decir "Hola, " + persona["nombre"]
-decir persona["nombre"] + " tiene " + persona["edad"] + " años"
+decir persona["nombre"] + " tiene " + texto(persona["edad"]) + " años"
 
 persona["profesion"] = "ingeniera"
-decir "Claves: " + claves(persona)
+decir "Claves: " + texto(claves(persona))
 si tiene(persona, "telefono") entonces
     decir "Tiene teléfono"
 sino
@@ -13,5 +13,5 @@ sino
 fin
 
 para cada clave en persona hacer
-    decir "  " + clave + " → " + persona[clave]
+    decir "  " + clave + " → " + texto(persona[clave])
 fin

@@ -6,7 +6,7 @@ sea funcion doble(n)
     devolver n * 2
 fin
 
-decir nombre + ", PI = " + PI
+decir nombre + ", PI = " + texto(PI)
 decir doble(21)
 
 # Si intentas cambiar una constante, Dilo te frena:

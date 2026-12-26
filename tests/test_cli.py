@@ -145,6 +145,17 @@ class TestREPL(unittest.TestCase):
                 self.assertIn("✗", resultado.stdout)
                 self.assertIn("recuperado", resultado.stdout)
 
+    def test_repl_corta_bucle_infinito_y_recupera(self):
+        entrada = (
+            "mientras verdadero hacer x = 1 fin\n"
+            'decir "recuperado"\n'
+            "salir\n"
+        )
+        resultado = correr("repl", entrada=entrada)
+        self.assertEqual(resultado.returncode, 0)
+        self.assertIn("Demasiadas instrucciones", resultado.stdout)
+        self.assertIn("recuperado", resultado.stdout)
+
     def test_repl_recupera_estado_tras_error_y_bloque_abierto(self):
         entrada = (
             "sea x = 7\n"

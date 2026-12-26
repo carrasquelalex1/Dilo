@@ -153,16 +153,13 @@ def _a_texto_elemento(valor) -> str:
     return _a_texto(valor)
 
 
-def _verdadero(valor) -> bool:
-    if isinstance(valor, bool):
-        return valor
-    if isinstance(valor, (int, float)):
-        return valor != 0
-    if isinstance(valor, str):
-        return len(valor) > 0
-    if isinstance(valor, (list, dict)):
-        return len(valor) > 0
-    return False
+def _exigir_booleano(valor, linea: int, contexto: str) -> bool:
+    """Los contextos lógicos exigen verdadero/falso, sin verdades Python."""
+    if not isinstance(valor, bool):
+        raise ErrorTipo(
+            f"{contexto} necesita verdadero o falso, no {tipo_de(valor)}", linea
+        )
+    return valor
 
 
 def _igual(izq, der) -> bool:
@@ -216,11 +213,17 @@ def _distancia_edicion(a: str, b: str) -> int:
     return previo[-1]
 
 
+# Tope de instrucciones por ejecución: corta bucles infinitos con un mensaje
+# en español en vez de colgar el proceso.
+LIMITE_PASOS = 100_000
+
+
 class Interprete:
     def __init__(self, salida=None):
         self.global_ = Entorno()
         self.nativos: dict = {}
         self.salida = salida or sys.stdout
+        self.pasos = 0
         self._registrar_nativos()
 
     # --- nativos ----------------------------------------------------
@@ -266,6 +269,12 @@ class Interprete:
             self._exigir_un_texto(argumentos, linea, "minusculas")
             return argumentos[0].lower()
 
+        def texto(argumentos, linea):
+            if len(argumentos) != 1:
+                raise ErrorTipo("«texto» necesita exactamente un argumento", linea)
+            return _a_texto(argumentos[0])
+
+        self.nativos["texto"] = texto
         self.nativos["longitud"] = longitud
         self.nativos["claves"] = claves
         self.nativos["valores"] = valores
@@ -295,6 +304,7 @@ class Interprete:
     # --- ejecutar ----------------------------------------------------
     def ejecutar(self, programa: Programa):
         """Ejecuta el programa. Devuelve el valor de la última expresión suelta."""
+        self.pasos = 0
         ultimo = None
         try:
             for sentencia in programa.sentencias:
@@ -318,6 +328,12 @@ class Interprete:
         return ultimo
 
     def _ejecutar(self, nodo, entorno: Entorno):
+        self.pasos += 1
+        if self.pasos > LIMITE_PASOS:
+            raise ErrorEjecucion(
+                "Demasiadas instrucciones (¿un bucle no termina?)",
+                getattr(nodo, "linea", None),
+            )
         if isinstance(nodo, Asignacion):
             if nodo.declarar or nodo.constante:
                 # «sea» declara aquí; puede ocultar una constante de un ámbito
@@ -364,13 +380,18 @@ class Interprete:
             print(_a_texto(self._evaluar(nodo.expresion, entorno)), file=self.salida)
             return
         if isinstance(nodo, Si):
-            Rama = nodo.entonces if _verdadero(self._evaluar(nodo.condicion, entorno)) else nodo.sino
+            condicion = _exigir_booleano(
+                self._evaluar(nodo.condicion, entorno), nodo.linea, "«si»"
+            )
+            Rama = nodo.entonces if condicion else nodo.sino
             if Rama:
                 for sentencia in Rama:
                     self._ejecutar(sentencia, entorno)
             return
         if isinstance(nodo, Mientras):
-            while _verdadero(self._evaluar(nodo.condicion, entorno)):
+            while _exigir_booleano(
+                self._evaluar(nodo.condicion, entorno), nodo.linea, "«mientras»"
+            ):
                 try:
                     for sentencia in nodo.cuerpo:
                         self._ejecutar(sentencia, entorno)
@@ -557,7 +578,7 @@ class Interprete:
                     raise ErrorTipo("«-» necesita un número", nodo.linea)
                 return -valor
             if nodo.operador == "no":
-                return not _verdadero(valor)
+                return not _exigir_booleano(valor, nodo.linea, "«no»")
             raise ErrorEjecucion(f"Operador «{nodo.operador}» no soportado", nodo.linea)
         if isinstance(nodo, Binaria):
             return self._binaria(nodo, entorno)
@@ -584,13 +605,23 @@ class Interprete:
     def _binaria(self, nodo: Binaria, entorno: Entorno):
         op = nodo.operador
         if op == "y":
-            if not _verdadero(self._evaluar(nodo.izquierda, entorno)):
+            izq = _exigir_booleano(
+                self._evaluar(nodo.izquierda, entorno), nodo.linea, "«y»"
+            )
+            if not izq:
                 return False
-            return _verdadero(self._evaluar(nodo.derecha, entorno))
+            return _exigir_booleano(
+                self._evaluar(nodo.derecha, entorno), nodo.linea, "«y»"
+            )
         if op == "o":
-            if _verdadero(self._evaluar(nodo.izquierda, entorno)):
+            izq = _exigir_booleano(
+                self._evaluar(nodo.izquierda, entorno), nodo.linea, "«o»"
+            )
+            if izq:
                 return True
-            return _verdadero(self._evaluar(nodo.derecha, entorno))
+            return _exigir_booleano(
+                self._evaluar(nodo.derecha, entorno), nodo.linea, "«o»"
+            )
 
         izq = self._evaluar(nodo.izquierda, entorno)
         der = self._evaluar(nodo.derecha, entorno)
@@ -604,12 +635,15 @@ class Interprete:
             return self._comparar(op, izq, der, linea)
 
         if op == "+":
-            if isinstance(izq, str) or isinstance(der, str):
-                if isinstance(izq, bool) or isinstance(der, bool):
-                    raise ErrorTipo("No puedo sumar textos con verdadero/falso", linea)
-                return _a_texto(izq) + _a_texto(der)
-            self._exigir_numeros(izq, der, op, linea)
-            return izq + der
+            if isinstance(izq, bool) or isinstance(der, bool):
+                raise ErrorTipo("No puedo usar «+» con verdadero/falso", linea)
+            if isinstance(izq, str) and isinstance(der, str):
+                return izq + der
+            if isinstance(izq, (int, float)) and isinstance(der, (int, float)):
+                return izq + der
+            raise ErrorTipo(
+                f"No puedo usar «+» con {tipo_de(izq)} y {tipo_de(der)}", linea
+            )
         if op in ("-", "*", "/"):
             self._exigir_numeros(izq, der, op, linea)
             if op == "/":

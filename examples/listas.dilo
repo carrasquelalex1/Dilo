@@ -10,6 +10,6 @@ repetir 3 veces hacer
 fin
 
 sea numeros = [3, 7, 12]
-decir "el primero es " + numeros[0]
-decir "son " + longitud(numeros) + " números"
+decir "el primero es " + texto(numeros[0])
+decir "son " + texto(longitud(numeros)) + " números"
 decir mayusculas("hecho con dilo")
